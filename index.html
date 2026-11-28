@@ -135,8 +135,17 @@ function pad(n){return (n<10?'0':'')+n;}
 function iso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
 function label(s){ var p=s.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); return (+p[1])+'/'+(+p[2])+'（'+'日月火水木金土'[d.getDay()]+'）'; }
 (function(){ var d=new Date(); d.setDate(d.getDate()-1); $('date').value=iso(d); })();
-function store(){ return MODE==='label' ? '登録用' : $('store').value; }
-$('store').onchange=function(){ try{localStorage.setItem('haikiStore',store());}catch(e){} refreshDay(); };
+// URLで店舗が決まっていれば固定（店舗ごとのURL）。決まっていないときだけ選択欄を出す
+var FIXED=(new URLSearchParams(location.search).get('store')||'').trim();
+var STORES_DEFAULT=['SU味美店','AO矢作店','KD根洗店','AO上重原店','AO北方中央店','AO西尾桜町店','AO中島中町店','AO上川手店','AO大佐野店','AO春日店','AO小瀬店'];
+function store(){ return MODE==='label' ? '登録用' : (FIXED || $('store').value); }
+function fillStores(list){
+  if(FIXED||MODE==='label') return;
+  var saved=''; try{saved=localStorage.getItem('haikiStore')||'';}catch(e){}
+  var cur=$('store').value||saved;
+  $('store').innerHTML='<option value="">選んでください</option>'+list.map(function(s){return '<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>';}).join('');
+}
+if($('store')) $('store').onchange=function(){ try{localStorage.setItem('haikiStore',store());}catch(e){} refreshDay(); };
 $('date').onchange=refreshDay;
 function refreshDay(){
   if(MODE==='label') return;
@@ -150,13 +159,20 @@ function refreshDay(){
 
 // ---------- 起動 ----------
 function start(){
+  // 店舗は通信を待たずにすぐ出す
+  if(FIXED && MODE!=='label'){
+    var sel=$('store'); var b=document.createElement('b'); b.textContent=FIXED; b.style.fontSize='20px';
+    sel.parentNode.replaceChild(b,sel); b.id='storeName';
+    document.querySelector('header .t').textContent='廃棄入力（バーコード）　'+FIXED;
+  } else fillStores(STORES_DEFAULT);
+  refreshDay();
   apiGet('action=init').then(function(j){
-    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||[];
-    var q=new URLSearchParams(location.search).get('store'), saved=''; try{saved=localStorage.getItem('haikiStore')||'';}catch(e){}
-    var sel=q||saved;
-    $('store').innerHTML='<option value="">選んでください</option>'+STORES.map(function(s){return '<option'+(s===sel?' selected':'')+'>'+esc(s)+'</option>';}).join('');
-    refreshDay();
-  }).catch(function(e){ $('daybox').textContent='データを読み込めませんでした。通信を確認して、画面を開き直してください（'+e.message+'）'; });
+    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT;
+    if(FIXED && STORES.indexOf(FIXED)<0) $('daybox').innerHTML='<b style="color:#d93025">店舗名「'+esc(FIXED)+'」が登録されていません。URLを確認してください</b>';
+    fillStores(STORES);
+  }).catch(function(e){
+    $('daybox').innerHTML='<b style="color:#d93025">商品データを読み込めませんでした。</b>通信を確認して、画面を開き直してください（'+esc(e.message)+'）';
+  });
   initEngine();
 }
 
