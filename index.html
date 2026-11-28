@@ -67,12 +67,13 @@ function beep(){ try{ var a=new (window.AudioContext||window.webkitAudioContext)
 function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
 // お店のラベルとして正しい数字かを確かめる
 function check(code){
-  if(/^\d{13}$/.test(code)) return ean13ok(code) ? 'ラベル' : '';
+  // 店内ラベル（02・04・20〜29で始まる）と、一般の商品（45・49で始まる）だけ
+  if(/^\d{13}$/.test(code)) return (ean13ok(code) && /^(0[24]|2\d|4[59])/.test(code)) ? 'ラベル' : '';
   return discount(code) ? '値引き' : '';
 }
 function discount(code){
   var d=String(code).replace(/\D/g,'');
-  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && ean13ok(s.slice(2,15))) return s; }
+  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^0[24]/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
   return '';
 }
 var PAUSED=false, CAND='', CANDN=0, UNK={};
@@ -81,20 +82,10 @@ function add(code, format){
   var nn=norm(code,format); code=nn.code; format=nn.format;
   var kind=check(code);
   if(kind==='値引き') code=discount(code);
-  if(!kind && String(code).replace(/\D/g,'').length<8){ $('diag').textContent='読み違いを無視：'+code+'（'+format+'）'; return; }
-  if(!kind){
-    $('diag').textContent='判定できない読み取り：'+code+'（'+format+'）';
-    if(UNK[code]) return; UNK[code]=1;
-    PAUSED=true; beep();
-    ITEMS.push({code:code, format:(format||'')+'（要確認）', kind:'不明', no:'', price:''}); render();
-    showNext('判定できない数字を読みました。<br>値引きシールなら、このまま「記録する」まで進めてください');
-    return;
-  }
-  // 値引きシールは、同じ数字を2回続けて読めたときだけ採用（読み違い防止）
-  if(kind==='値引き'){
-    if(CAND!==code){ CAND=code; CANDN=1; return; }
-    if(++CANDN<2) return;
-  }
+  if(!kind){ $('diag').textContent='ラベル以外を読んだので無視：'+code+'（'+format+'）'; return; }
+  // 同じ数字を2回続けて読めたときだけ採用（模様などの読み違い防止）
+  if(CAND!==code){ CAND=code; CANDN=1; return; }
+  if(++CANDN<2) return;
   CAND=''; CANDN=0;
   PAUSED=true; beep();
   var dup = ITEMS.length && ITEMS[ITEMS.length-1].code===code;
@@ -134,8 +125,7 @@ var ZX=null, DIAG='';
 function makeReader(){
   var Z=window.ZXing, hints=new Map();
   hints.set(Z.DecodeHintType.TRY_HARDER,true);
-  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.EAN_8,
-    Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.ITF,Z.BarcodeFormat.CODABAR,Z.BarcodeFormat.RSS_14,Z.BarcodeFormat.RSS_EXPANDED]);
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.ITF]);
   if(Z.DecodeHintType.ALLOWED_LENGTHS!==undefined) hints.set(Z.DecodeHintType.ALLOWED_LENGTHS, new Int32Array([14,16,18,20,22,24]));
   var r=new Z.MultiFormatReader(); r.setHints(hints); return r;
 }
