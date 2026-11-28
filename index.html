@@ -26,6 +26,8 @@
   #pmsg .nm{font-size:24px;font-weight:bold}
   .pbtns{display:flex;gap:10px}
   .pbtns button{font-size:20px;padding:14px 22px;border:0;border-radius:12px}
+  #toast{display:none;position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:30;background:#202124;color:#fff;border-radius:12px;padding:12px 14px;font-size:18px;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:94vw}
+  #toast button{font-size:16px;padding:8px 12px;border-radius:8px;border:0;background:#fff;color:#d93025;white-space:nowrap}
   #msg{font-size:15px;min-height:20px;margin:4px 0 8px;color:#5f6368}
   #diag{font-size:12px;color:#9aa0a6;margin:-4px 0 8px}
   .it{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
@@ -67,9 +69,10 @@
     <div style="position:absolute;left:8px;bottom:8px;display:flex;gap:6px">
       <button class="zb" data-z="1">1倍</button><button class="zb" data-z="2">2倍</button><button class="zb" data-z="3">3倍</button></div>
     <div id="pause"><div id="pmsg"></div>
-      <div class="pbtns"><button id="undo" style="background:#fff;color:#d93025">取り消す</button>
+      <div class="pbtns"><button id="undo" style="background:#fff;color:#d93025">追加しない</button>
         <button id="next" style="background:#34a853;color:#fff">次のラベルを読む</button></div></div>
   </div>
+  <div id="toast"></div>
   <div id="msg"></div><div id="diag"></div>
   <div class="row">
     <label class="sub" for="photo">写真で読む</label><input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
@@ -174,46 +177,77 @@ function parse(code){
 }
 
 // ---------- 読み取った後 ----------
-function add(code, format){
+// ---------- 読み取った後 ----------
+// 連続で読み続ける。止めるのは「同じ商品をもう一度読んだとき」と「初めての商品」のときだけ
+var SEEN={}, HANDLED={}, GAP=1500;   // GAP：バーコードがこの時間（ミリ秒）見えなくなったら、次に映ったときは「読み直し」とみなす
+function add(code, format, force){
   if(PAUSED) return;
   var nn=norm(code,format); code=nn.code;
   var p=parse(code);
   if(!p){ $('diag').textContent='ラベル以外を読んだので無視：'+code; return; }
-  // 同じ数字を2回続けて読めたときだけ採用（模様などの読み違い防止）
-  if(CAND!==code){ CAND=code; CANDN=1; return; }
-  if(++CANDN<2) return;
-  CAND=''; CANDN=0; PAUSED=true; beep();
+  var key=p.label, now=Date.now();
+  if(force){ HANDLED[key]=false; }
+  else{
+    if(now-(SEEN[key]||0)>=GAP){ HANDLED[key]=false; }   // いったん枠から外れて、また映った
+    SEEN[key]=now;
+    if(HANDLED[key]) return;                              // 映り続けている（手ぶれ）→ 何もしない
+    // 同じ数字を2回続けて読めたときだけ採用（模様などの読み違い防止）
+    if(CAND!==code){ CAND=code; CANDN=1; return; }
+    if(++CANDN<2) return;
+  }
+  CAND=''; CANDN=0; HANDLED[key]=true; SEEN[key]=now;
   var no=MAP[p.code6];
-  if(MODE==='label'){ if(!no) askNew(p); else labelDone(no,p,false); return; }
-  if(!no){ askNew(p); return; }
-  addItem(no, p);
+  if(MODE==='label'){ beep(); if(!no){ PAUSED=true; askNew(p); } else labelDone(no,p,false); return; }
+  if(!no){ beep(); PAUSED=true; askNew(p); return; }
+  var dup=findItem(no,p.price);
+  if(dup){ beep(700); askDup(no,p,dup); return; }
+  beep(); addItem(no,p);
 }
+function findItem(no,price){ for(var i=0;i<ITEMS.length;i++){ if(ITEMS[i].no===no && ITEMS[i].price===price) return ITEMS[i]; } return null; }
 function addItem(no, p, how){
   var m=MASTER[no], name=m?m[0]:'★マスタにない番号（'+no+'）';
-  // 同じ商品・同じ金額なら個数を増やす
-  var hit=null;
-  for(var i=0;i<ITEMS.length;i++){ if(ITEMS[i].no===no && ITEMS[i].price===p.price){ hit=ITEMS[i]; break; } }
+  var hit=findItem(no,p.price);   // 同じ商品・同じ金額なら個数を増やす
   if(hit){ hit.qty++; if(p.disc) hit.disc=p.disc; }
   else { hit={no:no, name:name, price:p.price, qty:1, code:p.label||'', code6:p.code6||'', disc:p.disc||'', how:how||'scan', newMap:!!p.newMap}; ITEMS.push(hit); }
   LASTADD=hit; render();
   if(how==='manual') return;
-  $('pmsg').innerHTML='<div class="nm">'+esc(name)+'</div>'+yen(p.price)+(p.disc?'（値引き品・元の価格で計上）':'')+'<br>'+(hit.qty>1?'<b>'+hit.qty+'個目</b>になりました':'追加しました');
-  $('pause').style.display=stream?'flex':'none'; if(!stream) PAUSED=false;
-  msg(stream?'「次のラベルを読む」を押すと続けて読めます':'');
+  toast('✓ '+esc(name)+'　'+yen(p.price)+(hit.qty>1?'　<b>'+hit.qty+'個</b>':'')+(p.disc?'　値引き品':''), '取り消す', function(){
+    if(LASTADD===hit){ hit.qty--; if(hit.qty<=0) ITEMS.splice(ITEMS.indexOf(hit),1); LASTADD=null; render(); toast('取り消しました'); }
+  });
 }
-$('next').onclick=function(){ $('pause').style.display='none'; PAUSED=false; msg('緑の枠にバーコードを入れてください'); };
-$('undo').onclick=function(){
-  if(LASTADD){ LASTADD.qty--; if(LASTADD.qty<=0) ITEMS.splice(ITEMS.indexOf(LASTADD),1); LASTADD=null; render(); }
-  $('pause').style.display='none'; PAUSED=false; msg('取り消しました');
-};
+// 同じ商品をもう一度読んだとき：ボタンで決めてもらう
+function askDup(no,p,item){
+  PAUSED=true;
+  ask('<div style="font-size:18px">同じ商品をもう一度読みました</div><div class="nm">'+esc(item.name)+'</div>'+yen(p.price)+'　今 <b>'+item.qty+'個</b>',
+    '追加しない', (item.qty+1)+'個目として追加',
+    function(){ toast('追加しませんでした'); },
+    function(){ addItem(no,p); });
+}
+// カメラの上に2つのボタンを出す（押すと読み取り再開）
+function ask(html,leftText,rightText,onLeft,onRight){
+  $('toast').style.display='none';
+  $('pmsg').innerHTML=html; $('undo').textContent=leftText; $('next').textContent=rightText;
+  $('undo').onclick=function(){ $('pause').style.display='none'; PAUSED=false; onLeft&&onLeft(); };
+  $('next').onclick=function(){ $('pause').style.display='none'; PAUSED=false; onRight&&onRight(); };
+  if(stream){ $('pause').style.display='flex'; }
+  else{ PAUSED=false; if(confirm(($('pmsg').textContent)+'\n\n「OK」＝'+rightText+'／「キャンセル」＝'+leftText)) onRight&&onRight(); else onLeft&&onLeft(); }
+}
+// 画面上に少しだけ出るお知らせ（取り消しボタンつき）
+var TT=null;
+function toast(html,btn,fn){
+  var t=$('toast'); t.innerHTML='<span>'+html+'</span>'+(btn?'<button id="tbtn">'+btn+'</button>':''); t.style.display='flex';
+  if(btn) $('tbtn').onclick=function(){ t.style.display='none'; fn&&fn(); };
+  clearTimeout(TT); TT=setTimeout(function(){ t.style.display='none'; }, btn?4000:1800);
+}
 
 // ---------- ラベル登録モード ----------
 function labelDone(no,p,isNew){
   var m=MASTER[no], name=m?m[0]:'★マスタにない番号';
   REG.unshift({no:no,name:name,code6:p.code6,isNew:isNew}); renderReg();
-  $('pmsg').innerHTML=(isNew?'<b>登録しました</b>':'登録済みです')+'<div class="nm">'+esc(no)+'　'+esc(name)+'</div>';
   LASTP=p;
-  $('pause').style.display=stream?'flex':'none'; if(!stream) PAUSED=false;
+  toast((isNew?'✓ 登録しました　':'登録済み　')+esc(no)+'　'+esc(name), '番号を直す', function(){
+    REG.shift(); renderReg(); PAUSED=true; askNew(p);
+  });
 }
 var LASTP=null;
 function renderReg(){
@@ -227,8 +261,6 @@ if(MODE==='label'){
   ['daybox','manual','result','showSent','sent'].forEach(function(id){ $(id).style.display='none'; });
   $('store').parentNode.style.display='none';   // 店舗・廃棄日の行ごと隠す
   document.querySelector('footer').style.display='none';
-  $('undo').textContent='番号を直す';
-  $('undo').onclick=function(){ $('pause').style.display='none'; if(LASTP){ REG.shift(); renderReg(); askNew(LASTP); } else PAUSED=false; };
   $('live').innerHTML='📷 ラベルを読んで登録する';
   var note=document.createElement('div'); note.className='day';
   note.innerHTML='<b>登録用</b>の画面です（店舗を選ぶ必要はありません）。<br>ラベルを1枚ずつ読みます。<b>初めての商品</b>だけラベル番号を聞かれるので、ラベル右上の番号を入れてください。<br>ここで登録すると、廃棄入力のときに番号を聞かれなくなります（廃棄の記録はされません）。';
@@ -252,6 +284,7 @@ $('newOk').onclick=function(){
   apiPost({action:'map', code:np.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()})
     .catch(function(e){ np.newMap=true; if(MODE==='label'){ delete MAP[np.code6]; alert('登録できませんでした。通信を確認して、もう一度読んでください（'+e.message+'）'); REG.shift(); renderReg(); } });
   $('mNew').style.display='none'; var p=NEWP; NEWP=null;
+  PAUSED=false;
   if(MODE==='label') labelDone(no,p,true); else addItem(no,p);
 };
 
@@ -511,7 +544,7 @@ $('live').onclick=function(){
   msg('カメラを起動しています…（許可を求められたら「許可」）');
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false}).then(function(s){
     stream=s; var v=$('cam'); v.srcObject=s; v.play(); $('camwrap').style.display='block'; $('live').style.display='none';
-    msg('バーコードを緑の枠に入れて、赤い線を重ねてください（両端の白い余白も枠に入れる）');
+    msg('ラベルを次々に枠に入れてください。読めるとピッと鳴って追加されます（同じ商品のときだけ確認が出ます）');
     timer=setInterval(function(){ scanVideo(v); }, 350); setZoom(ZOOM);
   }).catch(function(e){ msg('カメラを使えませんでした。「写真で読む」を使ってください（'+(e&&e.name||'')+'）'); });
 };
@@ -524,7 +557,7 @@ $('photo').onchange=function(ev){
   var url=URL.createObjectURL(f), img=new Image();
   img.onload=function(){
     var done=function(code,fmt){ URL.revokeObjectURL(url); $('photo').value='';
-      if(code){ PAUSED=false; CAND=norm(code,fmt).code; CANDN=1; add(code,fmt); msg(''); } else msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください'); };
+      if(code){ PAUSED=false; add(code,fmt,true); msg(''); } else msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください'); };
     var scales=[1,0.7,0.5,0.35], k=0;
     (function next(){
       if(k>=scales.length) return done('');
