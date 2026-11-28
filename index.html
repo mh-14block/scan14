@@ -447,8 +447,9 @@ function c128runs(w){
     if(sum%103!==chk) continue;
     var set=st===105?'C':(st===104?'B':'A'), out='';
     for(k=0;k<vals.length;k++){ var x=vals[k];
-      if(x===99){set='C';continue;} if(x===100){set='B';continue;} if(x===101){set='A';continue;} if(x>=102) continue;
-      if(set==='C') out+=(x<10?'0':'')+x; else out+=String.fromCharCode(set==='B'?x+32:(x<64?x+32:x-64));
+      // コードセットC：0〜99 はそのまま2桁の数字（99も「99」）。100＝Bへ、101＝Aへ切り替え
+      if(set==='C'){ if(x===100){set='B';continue;} if(x===101){set='A';continue;} if(x>=102) continue; out+=(x<10?'0':'')+x; continue; }
+      if(x===99){set='C';continue;} if(x===100&&set==='A'){set='B';continue;} if(x===101&&set==='B'){set='A';continue;} if(x>=96) continue; else out+=String.fromCharCode(set==='B'?x+32:(x<64?x+32:x-64));
     }
     return out;
   }
