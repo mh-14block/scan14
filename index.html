@@ -48,7 +48,7 @@
       <button onclick="resume()" style="font-size:22px;padding:16px 28px;border:0;border-radius:12px;background:#34a853;color:#fff">次のラベルを読む</button>
     </div></div>
   <div id="msg">読み取りの準備中…</div>
-  <div id="diag" style="font-size:12px;color:#9aa0a6;margin:-6px 0 8px"></div>
+  <div id="diag" style="font-size:14px;color:#80868b;margin:-6px 0 8px"></div>
   <div id="list"></div>
 </div>
 <footer><div class="c"><span id="cnt">0</span>件 読み取り済み</div><button id="save" disabled>記録する</button></footer>
@@ -68,15 +68,27 @@ function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;
 // お店のラベルとして正しい数字かを確かめる
 function check(code){
   if(/^\d{13}$/.test(code)) return ean13ok(code) ? 'ラベル' : '';
-  if(/^09\d{18}$/.test(code)) return ean13ok(code.slice(2,15)) ? '値引き' : '';
+  return discount(code) ? '値引き' : '';
+}
+function discount(code){
+  var d=String(code).replace(/\D/g,'');
+  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && ean13ok(s.slice(2,15))) return s; }
   return '';
 }
-var PAUSED=false, CAND='', CANDN=0;
+var PAUSED=false, CAND='', CANDN=0, UNK={};
 function add(code, format){
   if(PAUSED) return;
   var nn=norm(code,format); code=nn.code; format=nn.format;
   var kind=check(code);
-  if(!kind){ $('diag').textContent='読み違いの可能性があるので無視しました：'+code+'（'+format+'）'; return; }
+  if(kind==='値引き') code=discount(code);
+  if(!kind){
+    $('diag').textContent='判定できない読み取り：'+code+'（'+format+'）';
+    if(UNK[code]) return; UNK[code]=1;
+    PAUSED=true; beep();
+    ITEMS.push({code:code, format:(format||'')+'（要確認）', kind:'不明', no:'', price:''}); render();
+    showNext('判定できない数字を読みました。<br>値引きシールなら、このまま「記録する」まで進めてください');
+    return;
+  }
   // 値引きシールは、同じ数字を2回続けて読めたときだけ採用（読み違い防止）
   if(kind==='値引き'){
     if(CAND!==code){ CAND=code; CANDN=1; return; }
@@ -99,7 +111,7 @@ function render(){
   var h='';
   ITEMS.forEach(function(x,i){
     h+='<div class="it"><div class="meta">'+(i+1)+'件目　種類：'+esc(x.format||'不明')+'　桁数：'+x.code.length+'</div>'+
-       '<div class="code">'+esc(x.code)+(x.kind==='値引き'?' <span style="font-size:14px;color:#d93025">値引きシール</span>':'')+'</div>'+
+       '<div class="code">'+esc(x.code)+(x.kind==='値引き'?' <span style="font-size:14px;color:#d93025">値引きシール</span>':'')+(x.kind==='不明'?' <span style="font-size:14px;color:#e37400">要確認</span>':'')+'</div>'+
        '<div style="margin-top:6px">ラベル番号 <input inputmode="numeric" value="'+esc(x.no)+'" oninput="ITEMS['+i+'].no=this.value">'+
        ' 本体価格 <input inputmode="numeric" value="'+esc(x.price)+'" oninput="ITEMS['+i+'].price=this.value">'+
        ' <button onclick="ITEMS.splice('+i+',1);render()">消す</button></div></div>';
@@ -122,7 +134,7 @@ function makeReader(){
   var Z=window.ZXing, hints=new Map();
   hints.set(Z.DecodeHintType.TRY_HARDER,true);
   hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.EAN_8,
-    Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.ITF,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODABAR]);
+    Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.ITF,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODABAR,Z.BarcodeFormat.CODE_93,Z.BarcodeFormat.RSS_14,Z.BarcodeFormat.RSS_EXPANDED]);
   if(Z.DecodeHintType.ALLOWED_LENGTHS!==undefined) hints.set(Z.DecodeHintType.ALLOWED_LENGTHS, new Int32Array([14,16,18,20,22,24]));
   var r=new Z.MultiFormatReader(); r.setHints(hints); return r;
 }
