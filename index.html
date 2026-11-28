@@ -13,8 +13,11 @@
   .btns button,.btns label{flex:1;font-size:18px;padding:16px;border-radius:10px;border:0;background:#1a73e8;color:#fff;text-align:center}
   .btns label.alt{background:#fff;color:#1a73e8;border:2px solid #1a73e8}
   #camwrap{display:none;position:relative;background:#000;border-radius:10px;overflow:hidden;margin-bottom:12px}
-  #cam{width:100%;display:block;max-height:50vh;object-fit:cover}
-  #guide{position:absolute;left:10%;right:10%;top:35%;height:30%;border:3px solid #34a853;border-radius:8px}
+  #cam{width:100%;display:block;height:42vh;object-fit:cover;transform-origin:center center}
+  #guide{position:absolute;left:15%;width:70%;top:41.5%;height:17%;border:3px solid #34a853;border-radius:6px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+  #guide:after{content:'';position:absolute;left:4%;right:4%;top:50%;border-top:2px solid #ea4335}
+  .zb{font-size:17px;padding:8px 14px;border-radius:8px;border:0;background:rgba(255,255,255,.85)}
+  .zb.on{background:#fbbc04;font-weight:bold}
   #stop{position:absolute;right:8px;top:8px;font-size:16px;padding:8px 12px;border-radius:8px;border:0}
   #msg{font-size:15px;min-height:22px;margin:6px 0 10px;color:#5f6368}
   .it{background:#fff;border-radius:10px;padding:10px;margin-bottom:8px}
@@ -37,6 +40,9 @@
     <input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
   </div>
   <div id="camwrap"><video id="cam" playsinline muted></video><div id="guide"></div><button id="stop">止める</button>
+    <div id="zbtns" style="position:absolute;left:8px;bottom:8px;display:flex;gap:6px">
+      <button class="zb" data-z="1">1倍</button><button class="zb" data-z="2">2倍</button><button class="zb" data-z="3">3倍</button>
+    </div>
     <div id="pause" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);flex-direction:column;align-items:center;justify-content:center;gap:14px">
       <div id="pmsg" style="color:#fff;font-size:20px;text-align:center"></div>
       <button onclick="resume()" style="font-size:22px;padding:16px 28px;border:0;border-radius:12px;background:#34a853;color:#fff">次のラベルを読む</button>
@@ -122,6 +128,7 @@ function makeReader(){
 }
 // キャンバスの画像からバーコードを読む（読めなければ null）
 function decodeCanvas(c){
+  if(!ZX) return null;
   var Z=window.ZXing, src;
   if(Z.HTMLCanvasElementLuminanceSource){ src=new Z.HTMLCanvasElementLuminanceSource(c); }
   else{
@@ -154,29 +161,53 @@ $('live').onclick=function(){
   msg('カメラを起動しています…（許可を求められたら「許可」）');
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(s){
     stream=s; var v=$('cam'); v.srcObject=s; v.play(); $('camwrap').style.display='block';
-    msg('緑の枠にバーコードを横向きに入れて、15〜20cmの距離から、ピントが合うまでゆっくり近づけてください');
-    timer=setInterval(function(){ scanVideo(v); }, 350);
+    msg('読みたいバーコードだけを緑の枠に入れて、赤い線をバーコードに重ねてください');
+    timer=setInterval(function(){ scanVideo(v); }, 350); setZoom(ZOOM);
   }).catch(function(e){
     msg('この画面ではカメラを使えませんでした。「写真を撮って読む」を使ってください（'+(e&&e.name||'')+'）');
   });
 };
 $('stop').onclick=stopCam;
+// ズーム：カメラが対応していれば本物のズーム、だめなら画面を拡大して中央だけ読む
+var ZOOM=2, HWZOOM=false;
+try{ ZOOM=+(localStorage.getItem('scanZoom')||2); }catch(e){}
+function setZoom(z){
+  ZOOM=z; try{ localStorage.setItem('scanZoom',z); }catch(e){}
+  Array.prototype.forEach.call(document.querySelectorAll('.zb'),function(b){ b.className='zb'+(+b.getAttribute('data-z')===z?' on':''); });
+  HWZOOM=false; var v=$('cam');
+  var tr=stream&&stream.getVideoTracks()[0], cap=tr&&tr.getCapabilities?tr.getCapabilities():{};
+  if(cap&&cap.zoom){
+    var zz=Math.max(cap.zoom.min||1, Math.min(cap.zoom.max||z, z));
+    tr.applyConstraints({advanced:[{zoom:zz}]}).then(function(){ HWZOOM=true; v.style.transform='none'; })
+      .catch(function(){ v.style.transform='scale('+z+')'; });
+  }else{ v.style.transform='scale('+z+')'; }
+}
+Array.prototype.forEach.call(document.querySelectorAll('.zb'),function(b){ b.onclick=function(){ setZoom(+b.getAttribute('data-z')); }; });
 function stopCam(){ $('pause').style.display='none'; PAUSED=false; if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; }
-var busy=false, frame=0, CV=document.createElement('canvas');
+var busy=false, CV=document.createElement('canvas');
+var GUIDE={x:0.15, y:0.415, w:0.70, h:0.17};
+// 画面に映っている緑の枠の範囲が、カメラ映像のどこにあたるかを計算して切り出す
+function cropGuide(v){
+  var W=v.videoWidth, H=v.videoHeight, cw=v.clientWidth, ch=v.clientHeight;
+  var s=Math.max(cw/W, ch/H) * (HWZOOM?1:ZOOM);        // 表示の拡大率（画面いっぱい表示＋画面拡大ズーム）
+  var vw=cw/s, vh=ch/s, ox=(W-vw)/2, oy=(H-vh)/2;      // 画面に見えている映像の範囲
+  var sx=ox+GUIDE.x*vw, sy=oy+GUIDE.y*vh, sw=GUIDE.w*vw, sh=GUIDE.h*vh;
+  var sc=Math.min(3, 1200/sw);                          // 小さければ拡大、大きければ縮小
+  CV.width=Math.round(sw*sc); CV.height=Math.round(sh*sc);
+  var g=CV.getContext('2d'); g.imageSmoothingEnabled=true;
+  g.drawImage(v,sx,sy,sw,sh,0,0,CV.width,CV.height);
+  return CV;
+}
 function scanVideo(v){
-  if(busy||!v.videoWidth) return; busy=true; frame++;
+  if(busy||!v.videoWidth||PAUSED) return; busy=true;
+  var c;
+  try{ c=cropGuide(v); }catch(e){ busy=false; return; }
   if(detector){
-    detector.detect(v).then(function(r){ if(r&&r.length) add(r[0].rawValue, r[0].format); }).catch(function(){}).then(function(){busy=false;});
+    detector.detect(c).then(function(r){ if(r&&r.length) add(r[0].rawValue, r[0].format); }).catch(function(){}).then(function(){busy=false;});
     return;
   }
   try{
-    var W=v.videoWidth, H=v.videoHeight, full=(frame%3===0);
-    // 緑の枠（横10〜90%、縦35〜65%）の範囲を、少し広めに切り出す
-    var sx=full?0:Math.round(W*0.05), sy=full?0:Math.round(H*0.28), sw=full?W:Math.round(W*0.9), sh=full?H:Math.round(H*0.44);
-    var sc=Math.min(1, 1600/sw);
-    CV.width=Math.round(sw*sc); CV.height=Math.round(sh*sc);
-    CV.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,CV.width,CV.height);
-    var r=decodeCanvas(CV); if(r) add(r.code, r.format);
+    var r=decodeCanvas(c); if(r) add(r.code, r.format);
     if(DIAG) $('diag').textContent='診断：'+DIAG;
   }catch(e){ $('diag').textContent='診断：'+(e.name||e); }
   busy=false;
