@@ -132,7 +132,7 @@ function pad(n){return (n<10?'0':'')+n;}
 function iso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
 function label(s){ var p=s.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); return (+p[1])+'/'+(+p[2])+'（'+'日月火水木金土'[d.getDay()]+'）'; }
 (function(){ var d=new Date(); d.setDate(d.getDate()-1); $('date').value=iso(d); })();
-function store(){ return $('store').value; }
+function store(){ return MODE==='label' ? '登録用' : $('store').value; }
 $('store').onchange=function(){ try{localStorage.setItem('haikiStore',store());}catch(e){} refreshDay(); };
 $('date').onchange=refreshDay;
 function refreshDay(){
@@ -225,13 +225,13 @@ if(MODE==='label'){
   document.title='ラベル登録';
   document.querySelector('header .t').textContent='ラベル登録（バーコードと番号の対応づけ）';
   ['daybox','manual','result','showSent','sent'].forEach(function(id){ $(id).style.display='none'; });
-  $('date').parentNode.removeChild($('date').previousSibling); $('date').style.display='none';
+  $('store').parentNode.style.display='none';   // 店舗・廃棄日の行ごと隠す
   document.querySelector('footer').style.display='none';
   $('undo').textContent='番号を直す';
   $('undo').onclick=function(){ $('pause').style.display='none'; if(LASTP){ REG.shift(); renderReg(); askNew(LASTP); } else PAUSED=false; };
   $('live').innerHTML='📷 ラベルを読んで登録する';
   var note=document.createElement('div'); note.className='day';
-  note.innerHTML='ラベルを1枚ずつ読みます。<b>初めての商品</b>だけラベル番号を聞かれるので、ラベル右上の番号を入れてください。<br>ここで登録すると、廃棄入力のときに番号を聞かれなくなります（廃棄の記録はされません）。';
+  note.innerHTML='<b>登録用</b>の画面です（店舗を選ぶ必要はありません）。<br>ラベルを1枚ずつ読みます。<b>初めての商品</b>だけラベル番号を聞かれるので、ラベル右上の番号を入れてください。<br>ここで登録すると、廃棄入力のときに番号を聞かれなくなります（廃棄の記録はされません）。';
   $('live').parentNode.insertBefore(note,$('live'));
 }
 function refreshDayGuard(){ return MODE!=='label'; }
