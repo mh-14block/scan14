@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>バーコード確認</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;background:#f6f7f9;color:#202124;padding-bottom:120px}
+  header{background:#5f6368;color:#fff;padding:12px 16px}
+  header .t{font-size:20px;font-weight:bold}
+  .wrap{padding:12px}
+  .note{background:#fff8e1;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6;margin-bottom:12px}
+  .btns{display:flex;gap:10px;margin-bottom:12px}
+  .btns button,.btns label{flex:1;font-size:18px;padding:16px;border-radius:10px;border:0;background:#1a73e8;color:#fff;text-align:center}
+  .btns label.alt{background:#fff;color:#1a73e8;border:2px solid #1a73e8}
+  #camwrap{display:none;position:relative;background:#000;border-radius:10px;overflow:hidden;margin-bottom:12px}
+  #cam{width:100%;display:block;height:42vh;object-fit:cover;transform-origin:center center}
+  #guide{position:absolute;left:5%;width:90%;top:41.5%;height:17%;border:3px solid #34a853;border-radius:6px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+  #guide:after{content:'';position:absolute;left:4%;right:4%;top:50%;border-top:2px solid #ea4335}
+  .zb{font-size:17px;padding:8px 14px;border-radius:8px;border:0;background:rgba(255,255,255,.85)}
+  .zb.on{background:#fbbc04;font-weight:bold}
+  #stop{position:absolute;right:8px;top:8px;font-size:16px;padding:8px 12px;border-radius:8px;border:0}
+  #msg{font-size:15px;min-height:22px;margin:6px 0 10px;color:#5f6368}
+  .it{background:#fff;border-radius:10px;padding:10px;margin-bottom:8px}
+  .it .code{font-size:22px;font-weight:bold;letter-spacing:1px;word-break:break-all}
+  .it .meta{font-size:13px;color:#5f6368;margin-bottom:6px}
+  .it input{font-size:18px;padding:8px;width:120px;border:1px solid #ccc;border-radius:6px;margin-right:6px}
+  .it button{font-size:14px;padding:6px 10px;border-radius:6px;border:1px solid #d93025;color:#d93025;background:#fff}
+  footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 16px;display:flex;gap:10px;align-items:center}
+  footer .c{flex:1;font-size:15px}
+  footer button{font-size:20px;padding:12px 22px;border:0;border-radius:10px;background:#1a73e8;color:#fff}
+  footer button:disabled{background:#9bbcf0}
+</style></head><body>
+<header><div class="t">バーコード確認（試験用）</div><div id="st" style="font-size:14px;opacity:.9"></div></header>
+<div class="wrap">
+  <div style="margin-bottom:12px;font-size:16px">店舗：<select id="store" style="font-size:18px;padding:8px;border-radius:8px"></select></div>
+  <div class="note">ラベルのバーコードを読むと、数字が下に出ます。<br>出た数字の下に、<b>ラベルに印字されているラベル番号と本体価格</b>を入れて、最後に「記録する」を押してください。<br>定額品と計量品を、あわせて3〜5枚読んでください。</div>
+  <div class="btns">
+    <button id="live">カメラで読む</button>
+    <label class="alt" for="photo">写真を撮って読む</label>
+    <input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
+  </div>
+  <div id="camwrap"><video id="cam" playsinline muted></video><div id="guide"></div><button id="stop">止める</button>
+    <div id="zbtns" style="position:absolute;left:8px;bottom:8px;display:flex;gap:6px">
+      <button class="zb" data-z="1">1倍</button><button class="zb" data-z="2">2倍</button><button class="zb" data-z="3">3倍</button>
+    </div>
+    <div id="pause" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);flex-direction:column;align-items:center;justify-content:center;gap:14px">
+      <div id="pmsg" style="color:#fff;font-size:20px;text-align:center"></div>
+      <button onclick="resume()" style="font-size:22px;padding:16px 28px;border:0;border-radius:12px;background:#34a853;color:#fff">次のラベルを読む</button>
+    </div></div>
+  <div id="msg">読み取りの準備中…</div>
+  <div id="diag" style="font-size:14px;color:#80868b;margin:-6px 0 8px"></div>
+  <div id="list"></div>
+</div>
+<footer><div class="c"><span id="cnt">0</span>件 読み取り済み</div><button id="save" disabled>記録する</button></footer>
+<script>
+// ▼ 記録先（バーコード確認スプレッドシートのウェブアプリURL）
+var SAVE_URL = 'https://script.google.com/macros/s/AKfycbyZLB9zH5BuFeZtRUPJo5b0xXImwES-5LF1VJx6_Xh22LNZ6vryl5NktzxdRTdz2yQPNA/exec';
+// ▼ 店舗一覧
+var STORES = ['SU味美店', 'AO矢作店', 'KD根洗店', 'AO上重原店', 'AO北方中央店', 'AO西尾桜町店', 'AO中島中町店', 'AO上川手店'];
+var DATA = { store: new URLSearchParams(location.search).get('store') || '', stores: STORES };
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+var ITEMS=[], LAST='', LASTT=0, reader=null, stream=null, detector=null, timer=null;
+(function(){var s=$('store');s.innerHTML='<option value="">選んでください</option>'+DATA.stores.map(function(x){return '<option'+(x===DATA.store?' selected':'')+'>'+esc(x)+'</option>';}).join('');})();
+function msg(t){ $('msg').textContent=t; }
+function beep(){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
+function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
+// お店のラベルとして正しい数字かを確かめる
+function check(code){
+  // 店内ラベル（02・04・20〜29で始まる）と、一般の商品（45・49で始まる）だけ
+  if(/^\d{13}$/.test(code)) return (ean13ok(code) && /^(0[24]|2\d|4[59])/.test(code)) ? 'ラベル' : '';
+  return discount(code) ? '値引き' : '';
+}
+function discount(code){
+  var d=String(code).replace(/\D/g,'');
+  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^0[24]/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
+  return '';
+}
+var PAUSED=false, CAND='', CANDN=0, UNK={};
+function add(code, format){
+  if(PAUSED) return;
+  var nn=norm(code,format); code=nn.code; format=nn.format;
+  var kind=check(code);
+  if(kind==='値引き') code=discount(code);
+  if(!kind){ $('diag').textContent='ラベル以外を読んだので無視：'+code+'（'+format+'）'; return; }
+  // 同じ数字を2回続けて読めたときだけ採用（模様などの読み違い防止）
+  if(CAND!==code){ CAND=code; CANDN=1; return; }
+  if(++CANDN<2) return;
+  CAND=''; CANDN=0;
+  PAUSED=true; beep();
+  var dup = ITEMS.length && ITEMS[ITEMS.length-1].code===code;
+  ITEMS.push({code:code, format:format||'', kind:kind, no:'', price:''});
+  render();
+  showNext(dup ? '同じラベルをもう一度読みました。<br>2個目でなければ「消す」を押してください' : (kind==='値引き'?'値引きシールを読みました':'読めました'));
+}
+// 1枚読んだらカメラを止めて、「次を読む」を押すまで待つ（手ぶれで何度も入らないように）
+function showNext(t){
+  $('pmsg').innerHTML=t; $('pause').style.display='flex';
+  msg('「次のラベルを読む」を押すと、続けて読めます');
+}
+function resume(){ $('pause').style.display='none'; PAUSED=false; LAST=''; msg('緑の枠にバーコードを入れてください'); }
+function render(){
+  var h='';
+  ITEMS.forEach(function(x,i){
+    h+='<div class="it"><div class="meta">'+(i+1)+'件目　種類：'+esc(x.format||'不明')+'　桁数：'+x.code.length+'</div>'+
+       '<div class="code">'+esc(x.code)+(x.kind==='値引き'?' <span style="font-size:14px;color:#d93025">値引きシール</span>':'')+(x.kind==='不明'?' <span style="font-size:14px;color:#e37400">要確認</span>':'')+'</div>'+
+       '<div style="margin-top:6px">ラベル番号 <input inputmode="numeric" value="'+esc(x.no)+'" oninput="ITEMS['+i+'].no=this.value">'+
+       ' 本体価格 <input inputmode="numeric" value="'+esc(x.price)+'" oninput="ITEMS['+i+'].price=this.value">'+
+       ' <button onclick="ITEMS.splice('+i+',1);render()">消す</button></div></div>';
+  });
+  $('list').innerHTML=h; $('cnt').textContent=ITEMS.length; $('save').disabled=ITEMS.length===0;
+}
+// --- 読み取りエンジン：BarcodeDetector（Androidなど）→ ZXing（iPadなど） ---
+function loadZXing(cb){
+  if(window.ZXing) return cb(true);
+  var urls=['https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js','https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js'];
+  (function next(k){
+    if(k>=urls.length) return cb(false);
+    var s=document.createElement('script'); s.src=urls[k];
+    s.onload=function(){cb(!!window.ZXing);}; s.onerror=function(){next(k+1);};
+    document.head.appendChild(s);
+  })(0);
+}
+var ZX=null, DIAG='';
+function makeReader(){
+  var Z=window.ZXing, hints=new Map();
+  hints.set(Z.DecodeHintType.TRY_HARDER,true);
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.ITF]);
+  if(Z.DecodeHintType.ALLOWED_LENGTHS!==undefined) hints.set(Z.DecodeHintType.ALLOWED_LENGTHS, new Int32Array([14,16,18,20,22,24]));
+  var r=new Z.MultiFormatReader(); r.setHints(hints); return r;
+}
+// キャンバスの画像からバーコードを読む（読めなければ null）
+function decodeCanvas(c){
+  if(!ZX){ var t0=readC128(c); return t0?{code:t0,format:'CODE_128'}:null; }
+  var Z=window.ZXing, src;
+  if(Z.HTMLCanvasElementLuminanceSource){ src=new Z.HTMLCanvasElementLuminanceSource(c); }
+  else{
+    var d=c.getContext('2d').getImageData(0,0,c.width,c.height).data, n=c.width*c.height, L=new Uint8ClampedArray(n);
+    for(var i=0;i<n;i++){ L[i]=(d[i*4]*306+d[i*4+1]*601+d[i*4+2]*117)>>10; }
+    src=new Z.RGBLuminanceSource(L,c.width,c.height);
+  }
+  var tries=[function(){return new Z.HybridBinarizer(src);},function(){return new Z.GlobalHistogramBinarizer(src);}];
+  for(var t=0;t<tries.length;t++){
+    try{ var res=ZX.decodeWithState(new Z.BinaryBitmap(tries[t]())); return {code:res.getText(), format:Z.BarcodeFormat[res.getBarcodeFormat()]}; }
+    catch(e){ if(e && e.name && !/NotFound|Checksum|Format/i.test(e.name) && !/NotFound/i.test(String(e))){ DIAG=String(e.name||e); } }
+    finally{ try{ZX.reset();}catch(e){} }
+  }
+  var t=readC128(c); if(t) return {code:t, format:'CODE_128'};
+  return null;
+}
+
+// ===== 値引きシール用：CODE_128 を自前で読む（線の太さを測って解読、検算つき） =====
+var C128="212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232".split(' ');
+var C128I={}; C128.forEach(function(p,i){C128I[p]=i;});
+// 線の端から次の同じ向きの端までの距離（インクのにじみに強い読み方）で記号を判定する
+var C128E={};
+C128.forEach(function(p,i){
+  var n=p.split('').map(Number), key=[n[0]+n[1],n[1]+n[2],n[2]+n[3],n[3]+n[4]].join('');
+  (C128E[key]=C128E[key]||[]).push([i,n[0]+n[2]+n[4]]);
+});
+(C128E['5642']=C128E['5642']||[]).push([106,6]); // 終了記号 233111(2)
+function c128sym(w,i){
+  var s=w[i]+w[i+1]+w[i+2]+w[i+3]+w[i+4]+w[i+5], m=s/11, key='';
+  for(var k=0;k<4;k++){ var e=Math.round((w[i+k]+w[i+k+1])/m); if(e<2||e>7) return -1; key+=e; }
+  var c=C128E[key]; if(!c) return -1;
+  if(c.length===1) return c[0][0];
+  var bs=Math.round((w[i]+w[i+2]+w[i+4])/m), best=-1;
+  for(k=0;k<c.length;k++) if(c[k][1]===bs) best=c[k][0];
+  return best;
+}
+function c128runs(w){
+  for(var i=0;i+6<=w.length;i+=2){
+    var st=c128sym(w,i); if(st<103||st>105) continue;
+    var vals=[], j=i+6, ok=false;
+    while(j+6<=w.length){ var v=c128sym(w,j); if(v<0) break; if(v===106){ ok=true; break; } vals.push(v); j+=6; }
+    if(!ok||vals.length<2) continue;
+    var chk=vals.pop(), sum=st; for(var k=0;k<vals.length;k++) sum+=(k+1)*vals[k];
+    if(sum%103!==chk) continue;
+    var set=st===105?'C':(st===104?'B':'A'), out='';
+    for(k=0;k<vals.length;k++){ var x=vals[k];
+      if(x===99){set='C';continue;} if(x===100){set='B';continue;} if(x===101){set='A';continue;} if(x>=102) continue;
+      if(set==='C') out+=(x<10?'0':'')+x; else out+=String.fromCharCode(set==='B'?x+32:(x<64?x+32:x-64));
+    }
+    return out;
+  }
+  return '';
+}
+// 1行の明るさから、白黒の切り替わり位置を小数点まで求めて幅の並びにする
+function edgesToWidths(g,T){
+  var W=g.length, pos=[], dark=[], prev=g[0]<T[0];
+  for(var x=1;x<W;x++){
+    var d=g[x]<T[x];
+    if(d!==prev){ var a=g[x-1]-T[x-1], b=g[x]-T[x]; var f=(a===b)?0.5:a/(a-b); pos.push(x-1+f); dark.push(d); prev=d; }
+  }
+  var w=[], startDark=[];
+  for(var k=0;k+1<pos.length;k++){ w.push(pos[k+1]-pos[k]); startDark.push(dark[k]); }
+  while(w.length&&!startDark[0]){ w.shift(); startDark.shift(); }
+  return w;
+}
+function readC128(c){
+  var W=c.width, H=c.height, d=c.getContext('2d').getImageData(0,0,W,H).data;
+  var step=Math.max(1,Math.floor(H/30));
+  for(var y=1;y<H-1;y+=step){
+    var g=new Float32Array(W);
+    for(var x=0;x<W;x++){ var t=0; for(var yy=y-1;yy<=y+1;yy++){ var o=(yy*W+x)*4; t+=d[o]*0.3+d[o+1]*0.59+d[o+2]*0.11; } g[x]=t/3; }
+    var lo=255,hi=0; for(x=0;x<W;x++){ if(g[x]<lo)lo=g[x]; if(g[x]>hi)hi=g[x]; }
+    if(hi-lo<40) continue;
+    var pre=new Float64Array(W+1); for(x=0;x<W;x++) pre[x+1]=pre[x]+g[x];
+    var Ts=[];
+    var Tg=new Float32Array(W); Tg.fill((lo+hi)/2); Ts.push(Tg);
+    [W/60,W/30,W/15].forEach(function(r0){ var R=Math.max(4,Math.round(r0)), T=new Float32Array(W);
+      for(var x=0;x<W;x++){ var a=Math.max(0,x-R), z=Math.min(W,x+R+1); T[x]=(pre[z]-pre[a])/(z-a); } Ts.push(T); });
+    for(var ti=0;ti<Ts.length;ti++){
+      var w=edgesToWidths(g,Ts[ti]);
+      var r=c128runs(w); if(r) return r;
+      var gr=Array.prototype.slice.call(g).reverse(), Tr=Array.prototype.slice.call(Ts[ti]).reverse();
+      r=c128runs(edgesToWidths(gr,Tr)); if(r) return r;
+    }
+  }
+  return '';
+}
+// UPC-A（12桁）で読めたときは、ラベルの表示どおり先頭に0を付けて13桁にそろえる
+function norm(code,fmt){ if(/UPC_A|upc_a/.test(fmt||'') && code.length===12) return {code:'0'+code, format:'EAN_13'}; return {code:code, format:fmt}; }
+function init(){
+  if('BarcodeDetector' in window){
+    try{ detector=new BarcodeDetector(); }catch(e){ detector=null; }
+  }
+  loadZXing(function(ok){
+    if(ok){ try{ ZX=makeReader(); reader=true; }catch(e){ DIAG='準備エラー '+e; } }
+    $('diag').textContent='読み取り方式：'+(detector?'端末の機能':'')+(detector&&reader?'＋':'')+(reader?'ZXing':'')+(DIAG?'　'+DIAG:'');
+    msg((detector||reader)?'「カメラで読む」か「写真を撮って読む」を押してください':'読み取りの部品を読み込めませんでした。通信を確認して、画面を開き直してください');
+  });
+}
+// ライブで読む
+$('live').onclick=function(){
+  msg('カメラを起動しています…（許可を求められたら「許可」）');
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false}).then(function(s){
+    stream=s; var v=$('cam'); v.srcObject=s; v.play(); $('camwrap').style.display='block';
+    msg('バーコードの両端の白い余白まで緑の枠に入れて、赤い線をバーコードに重ねてください');
+    timer=setInterval(function(){ scanVideo(v); }, 350); setZoom(ZOOM);
+    setTimeout(function(){ $('diag').textContent='カメラの画質：'+v.videoWidth+'×'+v.videoHeight; }, 1500);
+  }).catch(function(e){
+    msg('この画面ではカメラを使えませんでした。「写真を撮って読む」を使ってください（'+(e&&e.name||'')+'）');
+  });
+};
+$('stop').onclick=stopCam;
+// ズーム：カメラが対応していれば本物のズーム、だめなら画面を拡大して中央だけ読む
+var ZOOM=2, HWZOOM=false;
+try{ ZOOM=+(localStorage.getItem('scanZoom')||2); }catch(e){}
+function setZoom(z){
+  ZOOM=z; try{ localStorage.setItem('scanZoom',z); }catch(e){}
+  Array.prototype.forEach.call(document.querySelectorAll('.zb'),function(b){ b.className='zb'+(+b.getAttribute('data-z')===z?' on':''); });
+  HWZOOM=false; var v=$('cam');
+  var tr=stream&&stream.getVideoTracks()[0], cap=tr&&tr.getCapabilities?tr.getCapabilities():{};
+  if(cap&&cap.zoom){
+    var zz=Math.max(cap.zoom.min||1, Math.min(cap.zoom.max||z, z));
+    tr.applyConstraints({advanced:[{zoom:zz}]}).then(function(){ HWZOOM=true; v.style.transform='none'; })
+      .catch(function(){ v.style.transform='scale('+z+')'; });
+  }else{ v.style.transform='scale('+z+')'; }
+}
+Array.prototype.forEach.call(document.querySelectorAll('.zb'),function(b){ b.onclick=function(){ setZoom(+b.getAttribute('data-z')); }; });
+function stopCam(){ $('pause').style.display='none'; PAUSED=false; if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; }
+var busy=false, CV=document.createElement('canvas');
+var GUIDE={x:0.05, y:0.415, w:0.90, h:0.17};
+// 画面に映っている緑の枠の範囲が、カメラ映像のどこにあたるかを計算して切り出す
+function cropGuide(v){
+  var W=v.videoWidth, H=v.videoHeight, cw=v.clientWidth, ch=v.clientHeight;
+  var s=Math.max(cw/W, ch/H) * (HWZOOM?1:ZOOM);        // 表示の拡大率（画面いっぱい表示＋画面拡大ズーム）
+  var vw=cw/s, vh=ch/s, ox=(W-vw)/2, oy=(H-vh)/2;      // 画面に見えている映像の範囲
+  var sx=ox+GUIDE.x*vw, sy=oy+GUIDE.y*vh, sw=GUIDE.w*vw, sh=GUIDE.h*vh;
+  var sc=Math.min(3, 1600/sw);                          // 小さければ拡大、大きければ縮小
+  CV.width=Math.round(sw*sc); CV.height=Math.round(sh*sc);
+  var g=CV.getContext('2d'); g.imageSmoothingEnabled=true;
+  g.drawImage(v,sx,sy,sw,sh,0,0,CV.width,CV.height);
+  return CV;
+}
+function scanVideo(v){
+  if(busy||!v.videoWidth||PAUSED) return; busy=true;
+  var c;
+  try{ c=cropGuide(v); }catch(e){ busy=false; return; }
+  if(detector){
+    detector.detect(c).then(function(r){ if(r&&r.length) add(r[0].rawValue, r[0].format); else { var t=readC128(c); if(t) add(t,'CODE_128'); } }).catch(function(){}).then(function(){busy=false;});
+    return;
+  }
+  try{
+    var r=decodeCanvas(c); if(r) add(r.code, r.format);
+    if(DIAG) $('diag').textContent='診断：'+DIAG;
+  }catch(e){ $('diag').textContent='診断：'+(e.name||e); }
+  busy=false;
+}
+// 写真で読む
+$('photo').onchange=function(ev){
+  var f=ev.target.files&&ev.target.files[0]; if(!f) return;
+  msg('読み取り中…');
+  var url=URL.createObjectURL(f); var img=new Image();
+  img.onload=function(){
+    var done=function(code,fmt){ URL.revokeObjectURL(url); $('photo').value=''; if(code){ var p0=PAUSED; PAUSED=false; CAND=code; CANDN=1; add(code,fmt); if(!stream){ $('pause').style.display='none'; PAUSED=false; } } else {msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください');} };
+    var tryZX=function(){
+      if(!reader) return done('');
+      // 大きい写真は縮めてから読む（速さと読み取り率のため）
+      var scales=[1,0.7,0.5,0.35], k=0;
+      (function next(){
+        if(k>=scales.length) return done('');
+        var sc=scales[k++], c=document.createElement('canvas');
+        var w=Math.round(img.naturalWidth*sc), h=Math.round(img.naturalHeight*sc);
+        if(w>2000){ h=Math.round(h*2000/w); w=2000; }
+        c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
+        var r=decodeCanvas(c); if(r) return done(r.code, r.format); setTimeout(next,0);
+      })();
+    };
+    if(detector){
+      detector.detect(img).then(function(r){ if(r&&r.length) done(r[0].rawValue,r[0].format); else tryZX(); }).catch(tryZX);
+    } else tryZX();
+  };
+  img.src=url;
+};
+// 記録
+$('save').onclick=function(){
+  if(!$('store').value){ msg('先に店舗を選んでください'); return; }
+  $('save').disabled=true; msg('記録しています…');
+  var body=JSON.stringify({store:$('store').value, items:ITEMS, ua:navigator.userAgent});
+  var ok=function(){ msg(ITEMS.length+'件を記録しました。ありがとうございました'); ITEMS=[]; render(); };
+  fetch(SAVE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
+    .then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok) ok(); else throw new Error(j&&j.error||'不明'); })
+    .catch(function(){
+      // 返事が読めない場合でも送信はできていることが多いので、もう一度だけ送り方を変えて送る
+      fetch(SAVE_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
+        .then(ok).catch(function(e){ msg('記録できませんでした。通信を確認してください'); $('save').disabled=false; });
+    });
+};
+init();
+</script></body></html>

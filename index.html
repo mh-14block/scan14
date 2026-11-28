@@ -1,115 +1,315 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8">
+<html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>バーコード確認</title>
+<title>廃棄入力（バーコード）</title>
 <style>
   *{box-sizing:border-box}
-  body{font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;background:#f6f7f9;color:#202124;padding-bottom:120px}
-  header{background:#5f6368;color:#fff;padding:12px 16px}
+  body{font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;background:#f6f7f9;color:#202124;padding-bottom:110px}
+  header{background:#1a73e8;color:#fff;padding:10px 14px}
   header .t{font-size:20px;font-weight:bold}
-  .wrap{padding:12px}
-  .note{background:#fff8e1;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6;margin-bottom:12px}
-  .btns{display:flex;gap:10px;margin-bottom:12px}
-  .btns button,.btns label{flex:1;font-size:18px;padding:16px;border-radius:10px;border:0;background:#1a73e8;color:#fff;text-align:center}
-  .btns label.alt{background:#fff;color:#1a73e8;border:2px solid #1a73e8}
-  #camwrap{display:none;position:relative;background:#000;border-radius:10px;overflow:hidden;margin-bottom:12px}
+  .wrap{padding:10px 12px;max-width:900px;margin:0 auto}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:17px}
+  select,input{font-size:18px;padding:8px;border:1px solid #bbb;border-radius:8px;background:#fff}
+  .day{background:#e8f0fe;border-radius:10px;padding:8px 12px;font-size:16px;margin-bottom:10px}
+  .day b{font-size:20px}
+  .big{width:100%;font-size:22px;padding:16px;border:0;border-radius:12px;background:#1a73e8;color:#fff;margin-bottom:10px}
+  .sub{font-size:16px;padding:10px 14px;border-radius:10px;border:2px solid #1a73e8;background:#fff;color:#1a73e8}
+  #camwrap{display:none;position:relative;background:#000;border-radius:12px;overflow:hidden;margin-bottom:8px}
   #cam{width:100%;display:block;height:42vh;object-fit:cover;transform-origin:center center}
   #guide{position:absolute;left:5%;width:90%;top:41.5%;height:17%;border:3px solid #34a853;border-radius:6px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
   #guide:after{content:'';position:absolute;left:4%;right:4%;top:50%;border-top:2px solid #ea4335}
   .zb{font-size:17px;padding:8px 14px;border-radius:8px;border:0;background:rgba(255,255,255,.85)}
   .zb.on{background:#fbbc04;font-weight:bold}
   #stop{position:absolute;right:8px;top:8px;font-size:16px;padding:8px 12px;border-radius:8px;border:0}
-  #msg{font-size:15px;min-height:22px;margin:6px 0 10px;color:#5f6368}
-  .it{background:#fff;border-radius:10px;padding:10px;margin-bottom:8px}
-  .it .code{font-size:22px;font-weight:bold;letter-spacing:1px;word-break:break-all}
-  .it .meta{font-size:13px;color:#5f6368;margin-bottom:6px}
-  .it input{font-size:18px;padding:8px;width:120px;border:1px solid #ccc;border-radius:6px;margin-right:6px}
-  .it button{font-size:14px;padding:6px 10px;border-radius:6px;border:1px solid #d93025;color:#d93025;background:#fff}
-  footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 16px;display:flex;gap:10px;align-items:center}
+  #pause{display:none;position:absolute;inset:0;background:rgba(0,0,0,.72);flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:10px;text-align:center}
+  #pmsg{color:#fff;font-size:20px;line-height:1.5}
+  #pmsg .nm{font-size:24px;font-weight:bold}
+  .pbtns{display:flex;gap:10px}
+  .pbtns button{font-size:20px;padding:14px 22px;border:0;border-radius:12px}
+  #msg{font-size:15px;min-height:20px;margin:4px 0 8px;color:#5f6368}
+  #diag{font-size:12px;color:#9aa0a6;margin:-4px 0 8px}
+  .it{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+  .it .l{flex:1;min-width:0}
+  .it .nm{font-size:18px;font-weight:bold;word-break:break-all}
+  .it .sm{font-size:14px;color:#5f6368}
+  .it .disc{color:#d93025;font-size:13px}
+  .q{display:flex;align-items:center;gap:6px}
+  .q button{width:46px;height:46px;font-size:24px;border-radius:10px;border:1px solid #bbb;background:#fff}
+  .q span{min-width:34px;text-align:center;font-size:22px;font-weight:bold}
+  .amt{min-width:84px;text-align:right;font-size:18px;font-weight:bold}
+  .del{font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid #d93025;color:#d93025;background:#fff}
+  .warn{outline:3px solid #d93025}
+  footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ddd;padding:10px 14px;display:flex;gap:10px;align-items:center}
   footer .c{flex:1;font-size:15px}
-  footer button{font-size:20px;padding:12px 22px;border:0;border-radius:10px;background:#1a73e8;color:#fff}
-  footer button:disabled{background:#9bbcf0}
+  footer .c b{font-size:24px}
+  footer button{font-size:20px;padding:14px 22px;border:0;border-radius:12px;background:#188038;color:#fff}
+  footer button:disabled{background:#a8d5b5}
+  .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);align-items:center;justify-content:center;z-index:10;padding:12px}
+  .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:90vh;overflow:auto}
+  .box h3{margin:0 0 10px;font-size:20px}
+  .box .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+  .box .btns button{font-size:18px;padding:12px 18px;border-radius:10px;border:0}
+  .ok{background:#1a73e8;color:#fff}.cancel{background:#e8eaed;color:#202124}
+  .result{background:#e6f4ea;border-radius:12px;padding:14px;margin:10px 0;display:none}
+  .result .yen{font-size:34px;font-weight:bold;color:#188038}
+  .copy{font-size:18px;padding:12px 18px;border:0;border-radius:10px;background:#188038;color:#fff;margin-top:8px}
+  table.sent{width:100%;border-collapse:collapse;font-size:15px}
+  table.sent td{border-bottom:1px solid #eee;padding:6px 4px}
 </style></head><body>
-<header><div class="t">バーコード確認（試験用）</div><div id="st" style="font-size:14px;opacity:.9"></div></header>
+<header><div class="t">廃棄入力（バーコード）</div></header>
 <div class="wrap">
-  <div style="margin-bottom:12px;font-size:16px">店舗：<select id="store" style="font-size:18px;padding:8px;border-radius:8px"></select></div>
-  <div class="note">ラベルのバーコードを読むと、数字が下に出ます。<br>出た数字の下に、<b>ラベルに印字されているラベル番号と本体価格</b>を入れて、最後に「記録する」を押してください。<br>定額品と計量品を、あわせて3〜5枚読んでください。</div>
-  <div class="btns">
-    <button id="live">カメラで読む</button>
-    <label class="alt" for="photo">写真を撮って読む</label>
-    <input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
-  </div>
+  <div class="row">店舗 <select id="store"></select>
+    廃棄日 <input type="date" id="date"></div>
+  <div class="day" id="daybox">読み込み中…</div>
+
+  <button class="big" id="live">📷 バーコードを読む</button>
   <div id="camwrap"><video id="cam" playsinline muted></video><div id="guide"></div><button id="stop">止める</button>
-    <div id="zbtns" style="position:absolute;left:8px;bottom:8px;display:flex;gap:6px">
-      <button class="zb" data-z="1">1倍</button><button class="zb" data-z="2">2倍</button><button class="zb" data-z="3">3倍</button>
-    </div>
-    <div id="pause" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);flex-direction:column;align-items:center;justify-content:center;gap:14px">
-      <div id="pmsg" style="color:#fff;font-size:20px;text-align:center"></div>
-      <button onclick="resume()" style="font-size:22px;padding:16px 28px;border:0;border-radius:12px;background:#34a853;color:#fff">次のラベルを読む</button>
-    </div></div>
-  <div id="msg">読み取りの準備中…</div>
-  <div id="diag" style="font-size:14px;color:#80868b;margin:-6px 0 8px"></div>
+    <div style="position:absolute;left:8px;bottom:8px;display:flex;gap:6px">
+      <button class="zb" data-z="1">1倍</button><button class="zb" data-z="2">2倍</button><button class="zb" data-z="3">3倍</button></div>
+    <div id="pause"><div id="pmsg"></div>
+      <div class="pbtns"><button id="undo" style="background:#fff;color:#d93025">取り消す</button>
+        <button id="next" style="background:#34a853;color:#fff">次のラベルを読む</button></div></div>
+  </div>
+  <div id="msg"></div><div id="diag"></div>
+  <div class="row">
+    <label class="sub" for="photo">写真で読む</label><input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
+    <button class="sub" id="manual">バーコードが読めないとき（手入力）</button>
+  </div>
+
   <div id="list"></div>
+  <div class="result" id="result"></div>
+  <div style="margin-top:14px"><button class="sub" id="showSent">送信した内容を見る・取り消す</button></div>
+  <div id="sent"></div>
 </div>
-<footer><div class="c"><span id="cnt">0</span>件 読み取り済み</div><button id="save" disabled>記録する</button></footer>
+<footer><div class="c">合計 <b id="total">¥0</b>　<span id="cnt">0</span>個</div><button id="send" disabled>送信する</button></footer>
+
+<div class="modal" id="mNew"><div class="box">
+  <h3>初めての商品です</h3>
+  <div style="font-size:16px;line-height:1.6">ラベルの右上の <b>ラベル番号</b>（4ケタ前後の数字）を入れてください。<br>次からは自動で商品名が出ます。</div>
+  <div style="margin:12px 0"><input id="newNo" inputmode="numeric" style="width:160px;font-size:24px"> <span id="newName" style="font-size:18px;font-weight:bold"></span></div>
+  <div class="sm" id="newInfo" style="color:#5f6368"></div>
+  <div class="btns"><button class="cancel" id="newCancel">やめる</button><button class="ok" id="newOk">登録して追加</button></div>
+</div></div>
+
+<div class="modal" id="mManual"><div class="box">
+  <h3>手入力で追加</h3>
+  <div class="row">ラベル番号 <input id="mNo" inputmode="numeric" style="width:140px"></div>
+  <div id="mName" style="font-size:18px;font-weight:bold;min-height:24px;margin-bottom:8px"></div>
+  <div class="row">本体価格（1個・税抜） <input id="mPrice" inputmode="numeric" style="width:120px"> 円</div>
+  <div class="row">個数 <input id="mQty" inputmode="numeric" value="1" style="width:80px"></div>
+  <div class="sm" style="color:#5f6368">値引き品も、ラベルの元の本体価格を入れてください。</div>
+  <div class="btns"><button class="cancel" id="mCancel">やめる</button><button class="ok" id="mOk">追加</button></div>
+</div></div>
+
+<div class="modal" id="mConfirm"><div class="box">
+  <h3 id="cTitle">この内容で送信しますか？</h3>
+  <div id="cBody"></div>
+  <div class="btns"><button class="cancel" id="cCancel">戻る</button><button class="ok" id="cOk">送信する</button></div>
+</div></div>
+
 <script>
-// ▼ 記録先（バーコード確認スプレッドシートのウェブアプリURL）
-var SAVE_URL = 'https://script.google.com/macros/s/AKfycbyZLB9zH5BuFeZtRUPJo5b0xXImwES-5LF1VJx6_Xh22LNZ6vryl5NktzxdRTdz2yQPNA/exec';
-// ▼ 店舗一覧
-var STORES = ['SU味美店', 'AO矢作店', 'KD根洗店', 'AO上重原店', 'AO北方中央店', 'AO西尾桜町店', 'AO中島中町店', 'AO上川手店'];
-var DATA = { store: new URLSearchParams(location.search).get('store') || '', stores: STORES };
+// ▼ 記録先（スプレッドシートのウェブアプリURL）
+var API = 'https://script.google.com/macros/s/AKfycbyZLB9zH5BuFeZtRUPJo5b0xXImwES-5LF1VJx6_Xh22LNZ6vryl5NktzxdRTdz2yQPNA/exec';
+var BIG = 10000;   // 1行がこの金額以上なら確認を出す
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
-var ITEMS=[], LAST='', LASTT=0, reader=null, stream=null, detector=null, timer=null;
-(function(){var s=$('store');s.innerHTML='<option value="">選んでください</option>'+DATA.stores.map(function(x){return '<option'+(x===DATA.store?' selected':'')+'>'+esc(x)+'</option>';}).join('');})();
+function yen(n){ return '¥'+Number(n||0).toLocaleString('ja-JP'); }
 function msg(t){ $('msg').textContent=t; }
-function beep(){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
-function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
-// お店のラベルとして正しい数字かを確かめる
-function check(code){
-  // 店内ラベル（02・04・20〜29で始まる）と、一般の商品（45・49で始まる）だけ
-  if(/^\d{13}$/.test(code)) return (ean13ok(code) && /^(0[24]|2\d|4[59])/.test(code)) ? 'ラベル' : '';
-  return discount(code) ? '値引き' : '';
+function beep(f){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=f||1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
+var MASTER={}, MAP={}, STORES=[], ITEMS=[], LASTADD=null;
+var reader=null, stream=null, detector=null, timer=null;
+var PAUSED=false, CAND='', CANDN=0;
+
+// ---------- 通信 ----------
+function apiGet(q){ return fetch(API+'?'+q).then(function(r){return r.json();}).then(function(j){ if(!j.ok) throw new Error(j.error||'エラー'); return j; }); }
+function apiPost(o){ return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)})
+  .then(function(r){return r.json();}).then(function(j){ if(!j.ok) throw new Error(j.error||'エラー'); return j; }); }
+
+// ---------- 日付・店舗 ----------
+function pad(n){return (n<10?'0':'')+n;}
+function iso(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function label(s){ var p=s.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); return (+p[1])+'/'+(+p[2])+'（'+'日月火水木金土'[d.getDay()]+'）'; }
+(function(){ var d=new Date(); d.setDate(d.getDate()-1); $('date').value=iso(d); })();
+function store(){ return $('store').value; }
+$('store').onchange=function(){ try{localStorage.setItem('haikiStore',store());}catch(e){} refreshDay(); };
+$('date').onchange=refreshDay;
+function refreshDay(){
+  if(!store()){ $('daybox').innerHTML='<b>店舗を選んでください</b>'; return; }
+  $('daybox').textContent='読み込み中…';
+  apiGet('action=list&store='+encodeURIComponent(store())+'&date='+$('date').value).then(function(j){
+    $('daybox').innerHTML=label($('date').value)+'分 '+esc(store())+' の送信済み合計：<b>'+yen(j.day.total)+'</b>（'+j.day.qty+'個）';
+    if(!$('sent').hidden && $('sent').innerHTML) showSent(j);
+  }).catch(function(e){ $('daybox').textContent='合計を読み込めませんでした（'+e.message+'）'; });
 }
+
+// ---------- 起動 ----------
+function start(){
+  apiGet('action=init').then(function(j){
+    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||[];
+    var q=new URLSearchParams(location.search).get('store'), saved=''; try{saved=localStorage.getItem('haikiStore')||'';}catch(e){}
+    var sel=q||saved;
+    $('store').innerHTML='<option value="">選んでください</option>'+STORES.map(function(s){return '<option'+(s===sel?' selected':'')+'>'+esc(s)+'</option>';}).join('');
+    refreshDay();
+  }).catch(function(e){ $('daybox').textContent='データを読み込めませんでした。通信を確認して、画面を開き直してください（'+e.message+'）'; });
+  initEngine();
+}
+
+// ---------- バーコードの中身 ----------
+function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
 function discount(code){
   var d=String(code).replace(/\D/g,'');
   for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^0[24]/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
   return '';
 }
-var PAUSED=false, CAND='', CANDN=0, UNK={};
+// ラベル：04 + 商品コード6桁 + 本体価格4桁 + 検算1桁 ／ 値引きシール：09 + ラベル13桁 + 値引き情報5桁
+function parse(code){
+  var c=String(code);
+  if(/^\d{13}$/.test(c) && ean13ok(c) && /^0[24]/.test(c)) return {label:c, code6:c.slice(2,8), price:+c.slice(8,12), disc:''};
+  var s=discount(c);
+  if(s){ var l=s.slice(2,15); return {label:l, code6:l.slice(2,8), price:+l.slice(8,12), disc:'値引き '+s.slice(15)}; }
+  return null;
+}
+
+// ---------- 読み取った後 ----------
 function add(code, format){
   if(PAUSED) return;
-  var nn=norm(code,format); code=nn.code; format=nn.format;
-  var kind=check(code);
-  if(kind==='値引き') code=discount(code);
-  if(!kind){ $('diag').textContent='ラベル以外を読んだので無視：'+code+'（'+format+'）'; return; }
+  var nn=norm(code,format); code=nn.code;
+  var p=parse(code);
+  if(!p){ $('diag').textContent='ラベル以外を読んだので無視：'+code; return; }
   // 同じ数字を2回続けて読めたときだけ採用（模様などの読み違い防止）
   if(CAND!==code){ CAND=code; CANDN=1; return; }
   if(++CANDN<2) return;
-  CAND=''; CANDN=0;
-  PAUSED=true; beep();
-  var dup = ITEMS.length && ITEMS[ITEMS.length-1].code===code;
-  ITEMS.push({code:code, format:format||'', kind:kind, no:'', price:''});
-  render();
-  showNext(dup ? '同じラベルをもう一度読みました。<br>2個目でなければ「消す」を押してください' : (kind==='値引き'?'値引きシールを読みました':'読めました'));
+  CAND=''; CANDN=0; PAUSED=true; beep();
+  var no=MAP[p.code6];
+  if(!no){ askNew(p); return; }
+  addItem(no, p);
 }
-// 1枚読んだらカメラを止めて、「次を読む」を押すまで待つ（手ぶれで何度も入らないように）
-function showNext(t){
-  $('pmsg').innerHTML=t; $('pause').style.display='flex';
-  msg('「次のラベルを読む」を押すと、続けて読めます');
+function addItem(no, p, how){
+  var m=MASTER[no], name=m?m[0]:'★マスタにない番号（'+no+'）';
+  // 同じ商品・同じ金額なら個数を増やす
+  var hit=null;
+  for(var i=0;i<ITEMS.length;i++){ if(ITEMS[i].no===no && ITEMS[i].price===p.price){ hit=ITEMS[i]; break; } }
+  if(hit){ hit.qty++; if(p.disc) hit.disc=p.disc; }
+  else { hit={no:no, name:name, price:p.price, qty:1, code:p.label||'', code6:p.code6||'', disc:p.disc||'', how:how||'scan', newMap:!!p.newMap}; ITEMS.push(hit); }
+  LASTADD=hit; render();
+  if(how==='manual') return;
+  $('pmsg').innerHTML='<div class="nm">'+esc(name)+'</div>'+yen(p.price)+(p.disc?'（値引き品・元の価格で計上）':'')+'<br>'+(hit.qty>1?'<b>'+hit.qty+'個目</b>になりました':'追加しました');
+  $('pause').style.display=stream?'flex':'none'; if(!stream) PAUSED=false;
+  msg(stream?'「次のラベルを読む」を押すと続けて読めます':'');
 }
-function resume(){ $('pause').style.display='none'; PAUSED=false; LAST=''; msg('緑の枠にバーコードを入れてください'); }
+$('next').onclick=function(){ $('pause').style.display='none'; PAUSED=false; msg('緑の枠にバーコードを入れてください'); };
+$('undo').onclick=function(){
+  if(LASTADD){ LASTADD.qty--; if(LASTADD.qty<=0) ITEMS.splice(ITEMS.indexOf(LASTADD),1); LASTADD=null; render(); }
+  $('pause').style.display='none'; PAUSED=false; msg('取り消しました');
+};
+
+// 初めての商品：ラベル番号を1回だけ入れてもらう
+var NEWP=null;
+function askNew(p){
+  NEWP=p; $('newNo').value=''; $('newName').textContent=''; $('newInfo').textContent='本体価格 '+yen(p.price)+(p.disc?'（値引き品）':'');
+  $('mNew').style.display='flex'; setTimeout(function(){ $('newNo').focus(); },100);
+}
+$('newNo').oninput=function(){ var v=this.value.replace(/\D/g,''); var m=MASTER[v]; $('newName').textContent=v?(m?m[0]:'マスタにない番号です'):''; };
+$('newCancel').onclick=function(){ $('mNew').style.display='none'; NEWP=null; PAUSED=false; msg('やめました'); };
+$('newOk').onclick=function(){
+  var no=$('newNo').value.replace(/\D/g,''); if(!no){ $('newNo').focus(); return; }
+  if(!MASTER[no] && !confirm('ラベル番号 '+no+' はマスタにありません。このまま登録しますか？')) return;
+  MAP[NEWP.code6]=no;
+  apiPost({action:'map', code:NEWP.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()}).catch(function(){ NEWP.newMap=true; });
+  $('mNew').style.display='none'; var p=NEWP; NEWP=null; addItem(no,p);
+};
+
+// 手入力
+$('manual').onclick=function(){ $('mNo').value=''; $('mName').textContent=''; $('mPrice').value=''; $('mQty').value='1'; $('mManual').style.display='flex'; };
+$('mNo').oninput=function(){ var v=this.value.replace(/\D/g,''), m=MASTER[v]; $('mName').textContent=v?(m?m[0]:'マスタにない番号です'):''; if(m&&m[1]&&!$('mPrice').value&&!/計量/.test(m[2]||'')) $('mPrice').value=m[1]; };
+$('mCancel').onclick=function(){ $('mManual').style.display='none'; };
+$('mOk').onclick=function(){
+  var no=$('mNo').value.replace(/\D/g,''), pr=+$('mPrice').value.replace(/\D/g,''), q=+$('mQty').value.replace(/\D/g,'');
+  if(!no||!pr||!q){ alert('ラベル番号・本体価格・個数を入れてください'); return; }
+  addItem(no,{price:pr,label:'',code6:'',disc:''},'manual');
+  var it=ITEMS[ITEMS.length-1]; if(it.no===no&&it.price===pr) it.qty+=q-1; render();
+  $('mManual').style.display='none';
+};
+
+// ---------- 一覧 ----------
 function render(){
-  var h='';
+  var h='', tot=0, n=0;
   ITEMS.forEach(function(x,i){
-    h+='<div class="it"><div class="meta">'+(i+1)+'件目　種類：'+esc(x.format||'不明')+'　桁数：'+x.code.length+'</div>'+
-       '<div class="code">'+esc(x.code)+(x.kind==='値引き'?' <span style="font-size:14px;color:#d93025">値引きシール</span>':'')+(x.kind==='不明'?' <span style="font-size:14px;color:#e37400">要確認</span>':'')+'</div>'+
-       '<div style="margin-top:6px">ラベル番号 <input inputmode="numeric" value="'+esc(x.no)+'" oninput="ITEMS['+i+'].no=this.value">'+
-       ' 本体価格 <input inputmode="numeric" value="'+esc(x.price)+'" oninput="ITEMS['+i+'].price=this.value">'+
-       ' <button onclick="ITEMS.splice('+i+',1);render()">消す</button></div></div>';
+    var a=x.price*x.qty; tot+=a; n+=x.qty;
+    h+='<div class="it'+(a>=BIG?' warn':'')+'"><div class="l"><div class="nm">'+esc(x.name)+'</div>'+
+       '<div class="sm">'+esc(x.no)+'　'+yen(x.price)+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
+       '<div class="q"><button onclick="chg('+i+',-1)">−</button><span>'+x.qty+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
+       '<div class="amt">'+yen(a)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
   });
-  $('list').innerHTML=h; $('cnt').textContent=ITEMS.length; $('save').disabled=ITEMS.length===0;
+  $('list').innerHTML=h; $('total').textContent=yen(tot); $('cnt').textContent=n; $('send').disabled=!ITEMS.length;
 }
+function chg(i,d){ ITEMS[i].qty+=d; if(ITEMS[i].qty<=0) ITEMS.splice(i,1); render(); }
+function delItem(i){ if(confirm(ITEMS[i].name+' を一覧から消しますか？')){ ITEMS.splice(i,1); render(); } }
+
+// ---------- 送信 ----------
+$('send').onclick=function(){
+  if(!store()){ alert('店舗を選んでください'); return; }
+  var tot=0, big=[];
+  ITEMS.forEach(function(x){ var a=x.price*x.qty; tot+=a; if(a>=BIG) big.push(x); });
+  $('cTitle').textContent=label($('date').value)+'分　'+store();
+  $('cBody').innerHTML='<div style="font-size:18px">'+ITEMS.length+'品　'+ITEMS.reduce(function(a,x){return a+x.qty;},0)+'個　合計 <b style="font-size:24px">'+yen(tot)+'</b></div>'+
+    (big.length?'<div style="color:#d93025;margin-top:10px;font-size:16px">⚠ 1万円以上の行があります。個数を確認してください<br>'+big.map(function(x){return esc(x.name)+'　'+x.qty+'個　'+yen(x.price*x.qty);}).join('<br>')+'</div>':'')+
+    '<div style="margin-top:10px;font-size:15px;color:#5f6368">廃棄日が正しいかも確認してください（前日分の入力なら前日の日付）</div>';
+  $('cOk').textContent=big.length?'確認したので送信':'送信する';
+  $('mConfirm').style.display='flex';
+};
+$('cCancel').onclick=function(){ $('mConfirm').style.display='none'; };
+$('cOk').onclick=function(){
+  $('cOk').disabled=true; $('cOk').textContent='送信中…';
+  var items=ITEMS.map(function(x){ return {no:x.no,name:x.name,price:x.price,qty:x.qty,code:x.code,code6:x.code6,disc:x.disc,how:x.how,newMap:x.newMap}; });
+  apiPost({action:'submit', store:store(), date:$('date').value, items:items}).then(function(j){
+    $('mConfirm').style.display='none'; $('cOk').disabled=false;
+    ITEMS=[]; render(); showResult(j.day.total, j.sent); refreshDay();
+  }).catch(function(e){
+    $('cOk').disabled=false; $('cOk').textContent='もう一度送信';
+    alert('送信できたか確認できませんでした（'+e.message+'）。\n二重に送らないように、先に画面下の「送信した内容を見る」で入っているか確認してください。入っていなければ、もう一度「送信」を押してください。');
+  });
+};
+function showResult(total, sent){
+  var r=$('result');
+  r.innerHTML='<div style="font-size:16px">送信しました（今回 '+yen(sent)+'）</div>'+
+    '<div style="margin-top:6px;font-size:17px">'+label($('date').value)+'分 '+esc(store())+' の廃棄合計</div>'+
+    '<div class="yen">'+yen(total)+'</div>'+
+    '<div style="font-size:15px">EaMusには <b>'+label($('date').value)+'分</b> としてこの金額を入力してください</div>'+
+    '<button class="copy" id="copyBtn">金額をコピー（'+total+'）</button>';
+  r.style.display='block'; r.scrollIntoView({behavior:'smooth'});
+  $('copyBtn').onclick=function(){ copyText(String(total), this); };
+}
+function copyText(t, btn){
+  var ok=function(){ btn.textContent='コピーしました（'+t+'）'; };
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(ok).catch(fb); } else fb();
+  function fb(){ var a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); try{document.execCommand('copy'); ok();}catch(e){ alert('コピーできませんでした。金額：'+t); } document.body.removeChild(a); }
+}
+
+// ---------- 送信済みの確認・取り消し ----------
+$('showSent').onclick=function(){
+  if(!store()){ alert('店舗を選んでください'); return; }
+  $('sent').innerHTML='読み込み中…';
+  apiGet('action=list&store='+encodeURIComponent(store())+'&date='+$('date').value).then(showSent)
+    .catch(function(e){ $('sent').textContent='読み込めませんでした（'+e.message+'）'; });
+};
+function showSent(j){
+  if(!j.items.length){ $('sent').innerHTML='<p>'+label($('date').value)+'分の送信はまだありません。</p>'; return; }
+  $('sent').innerHTML='<p style="font-size:16px">'+label($('date').value)+'分 合計 <b>'+yen(j.day.total)+'</b>'+
+    '　<button class="copy" style="margin:0;padding:8px 12px;font-size:15px" onclick="copyText(\''+j.day.total+'\',this)">金額をコピー</button></p>'+
+    '<table class="sent">'+j.items.map(function(x){
+      return '<tr><td>'+esc(x.name)+'<br><span style="color:#5f6368;font-size:13px">'+esc(x.no)+'　'+esc(x.sent)+(x.disc?'　値引き品':'')+'</span></td>'+
+        '<td>'+yen(x.price)+'×'+x.qty+'</td><td style="text-align:right"><b>'+yen(x.amount)+'</b></td>'+
+        '<td><button class="del" onclick="cancelSent(\''+esc(x.id)+'\',\''+esc(x.name).replace(/'/g,'')+'\')">取り消す</button></td></tr>';
+    }).join('')+'</table>';
+}
+function cancelSent(id,name){
+  if(!confirm(name+' の送信を取り消しますか？')) return;
+  apiPost({action:'delete', id:id, store:store()}).then(function(){ refreshDay(); $('showSent').onclick(); })
+    .catch(function(e){ alert('取り消せませんでした（'+e.message+'）'); });
+}
+
+// ---------- 読み取りエンジン（試験で調整したもの） ----------
 // --- 読み取りエンジン：BarcodeDetector（Androidなど）→ ZXing（iPadなど） ---
 function loadZXing(cb){
   if(window.ZXing) return cb(true);
@@ -221,29 +421,6 @@ function readC128(c){
 }
 // UPC-A（12桁）で読めたときは、ラベルの表示どおり先頭に0を付けて13桁にそろえる
 function norm(code,fmt){ if(/UPC_A|upc_a/.test(fmt||'') && code.length===12) return {code:'0'+code, format:'EAN_13'}; return {code:code, format:fmt}; }
-function init(){
-  if('BarcodeDetector' in window){
-    try{ detector=new BarcodeDetector(); }catch(e){ detector=null; }
-  }
-  loadZXing(function(ok){
-    if(ok){ try{ ZX=makeReader(); reader=true; }catch(e){ DIAG='準備エラー '+e; } }
-    $('diag').textContent='読み取り方式：'+(detector?'端末の機能':'')+(detector&&reader?'＋':'')+(reader?'ZXing':'')+(DIAG?'　'+DIAG:'');
-    msg((detector||reader)?'「カメラで読む」か「写真を撮って読む」を押してください':'読み取りの部品を読み込めませんでした。通信を確認して、画面を開き直してください');
-  });
-}
-// ライブで読む
-$('live').onclick=function(){
-  msg('カメラを起動しています…（許可を求められたら「許可」）');
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false}).then(function(s){
-    stream=s; var v=$('cam'); v.srcObject=s; v.play(); $('camwrap').style.display='block';
-    msg('バーコードの両端の白い余白まで緑の枠に入れて、赤い線をバーコードに重ねてください');
-    timer=setInterval(function(){ scanVideo(v); }, 350); setZoom(ZOOM);
-    setTimeout(function(){ $('diag').textContent='カメラの画質：'+v.videoWidth+'×'+v.videoHeight; }, 1500);
-  }).catch(function(e){
-    msg('この画面ではカメラを使えませんでした。「写真を撮って読む」を使ってください（'+(e&&e.name||'')+'）');
-  });
-};
-$('stop').onclick=stopCam;
 // ズーム：カメラが対応していれば本物のズーム、だめなら画面を拡大して中央だけ読む
 var ZOOM=2, HWZOOM=false;
 try{ ZOOM=+(localStorage.getItem('scanZoom')||2); }catch(e){}
@@ -259,7 +436,6 @@ function setZoom(z){
   }else{ v.style.transform='scale('+z+')'; }
 }
 Array.prototype.forEach.call(document.querySelectorAll('.zb'),function(b){ b.onclick=function(){ setZoom(+b.getAttribute('data-z')); }; });
-function stopCam(){ $('pause').style.display='none'; PAUSED=false; if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; }
 var busy=false, CV=document.createElement('canvas');
 var GUIDE={x:0.05, y:0.415, w:0.90, h:0.17};
 // 画面に映っている緑の枠の範囲が、カメラ映像のどこにあたるかを計算して切り出す
@@ -288,45 +464,41 @@ function scanVideo(v){
   }catch(e){ $('diag').textContent='診断：'+(e.name||e); }
   busy=false;
 }
-// 写真で読む
+
+// ---------- 起動・カメラ ----------
+function initEngine(){
+  if('BarcodeDetector' in window){ try{ detector=new BarcodeDetector(); }catch(e){ detector=null; } }
+  loadZXing(function(ok){ if(ok){ try{ ZX=makeReader(); reader=true; }catch(e){} } });
+}
+$('live').onclick=function(){
+  if(!store()){ alert('先に店舗を選んでください'); return; }
+  msg('カメラを起動しています…（許可を求められたら「許可」）');
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false}).then(function(s){
+    stream=s; var v=$('cam'); v.srcObject=s; v.play(); $('camwrap').style.display='block'; $('live').style.display='none';
+    msg('バーコードを緑の枠に入れて、赤い線を重ねてください（両端の白い余白も枠に入れる）');
+    timer=setInterval(function(){ scanVideo(v); }, 350); setZoom(ZOOM);
+  }).catch(function(e){ msg('カメラを使えませんでした。「写真で読む」を使ってください（'+(e&&e.name||'')+'）'); });
+};
+$('stop').onclick=stopCam;
+function stopCam(){ $('pause').style.display='none'; PAUSED=false; if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; $('live').style.display='block'; msg(''); }
 $('photo').onchange=function(ev){
   var f=ev.target.files&&ev.target.files[0]; if(!f) return;
+  if(!store()){ alert('先に店舗を選んでください'); $('photo').value=''; return; }
   msg('読み取り中…');
-  var url=URL.createObjectURL(f); var img=new Image();
+  var url=URL.createObjectURL(f), img=new Image();
   img.onload=function(){
-    var done=function(code,fmt){ URL.revokeObjectURL(url); $('photo').value=''; if(code){ var p0=PAUSED; PAUSED=false; CAND=code; CANDN=1; add(code,fmt); if(!stream){ $('pause').style.display='none'; PAUSED=false; } } else {msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください');} };
-    var tryZX=function(){
-      if(!reader) return done('');
-      // 大きい写真は縮めてから読む（速さと読み取り率のため）
-      var scales=[1,0.7,0.5,0.35], k=0;
-      (function next(){
-        if(k>=scales.length) return done('');
-        var sc=scales[k++], c=document.createElement('canvas');
-        var w=Math.round(img.naturalWidth*sc), h=Math.round(img.naturalHeight*sc);
-        if(w>2000){ h=Math.round(h*2000/w); w=2000; }
-        c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
-        var r=decodeCanvas(c); if(r) return done(r.code, r.format); setTimeout(next,0);
-      })();
-    };
-    if(detector){
-      detector.detect(img).then(function(r){ if(r&&r.length) done(r[0].rawValue,r[0].format); else tryZX(); }).catch(tryZX);
-    } else tryZX();
+    var done=function(code,fmt){ URL.revokeObjectURL(url); $('photo').value='';
+      if(code){ PAUSED=false; CAND=norm(code,fmt).code; CANDN=1; add(code,fmt); msg(''); } else msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください'); };
+    var scales=[1,0.7,0.5,0.35], k=0;
+    (function next(){
+      if(k>=scales.length) return done('');
+      var sc=scales[k++], c=document.createElement('canvas'), w=Math.round(img.naturalWidth*sc), h=Math.round(img.naturalHeight*sc);
+      if(w>2000){ h=Math.round(h*2000/w); w=2000; }
+      c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
+      var r=decodeCanvas(c); if(r && parse(norm(r.code,r.format).code)) return done(r.code,r.format); setTimeout(next,0);
+    })();
   };
   img.src=url;
 };
-// 記録
-$('save').onclick=function(){
-  if(!$('store').value){ msg('先に店舗を選んでください'); return; }
-  $('save').disabled=true; msg('記録しています…');
-  var body=JSON.stringify({store:$('store').value, items:ITEMS, ua:navigator.userAgent});
-  var ok=function(){ msg(ITEMS.length+'件を記録しました。ありがとうございました'); ITEMS=[]; render(); };
-  fetch(SAVE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
-    .then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok) ok(); else throw new Error(j&&j.error||'不明'); })
-    .catch(function(){
-      // 返事が読めない場合でも送信はできていることが多いので、もう一度だけ送り方を変えて送る
-      fetch(SAVE_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
-        .then(ok).catch(function(e){ msg('記録できませんでした。通信を確認してください'); $('save').disabled=false; });
-    });
-};
-init();
+start();
 </script></body></html>
