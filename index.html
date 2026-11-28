@@ -36,7 +36,11 @@
     <label class="alt" for="photo">写真を撮って読む</label>
     <input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
   </div>
-  <div id="camwrap"><video id="cam" playsinline muted></video><div id="guide"></div><button id="stop">止める</button></div>
+  <div id="camwrap"><video id="cam" playsinline muted></video><div id="guide"></div><button id="stop">止める</button>
+    <div id="pause" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);flex-direction:column;align-items:center;justify-content:center;gap:14px">
+      <div id="pmsg" style="color:#fff;font-size:20px;text-align:center"></div>
+      <button onclick="resume()" style="font-size:22px;padding:16px 28px;border:0;border-radius:12px;background:#34a853;color:#fff">次のラベルを読む</button>
+    </div></div>
   <div id="msg">読み取りの準備中…</div>
   <div id="diag" style="font-size:12px;color:#9aa0a6;margin:-6px 0 8px"></div>
   <div id="list"></div>
@@ -54,19 +58,42 @@ var ITEMS=[], LAST='', LASTT=0, reader=null, stream=null, detector=null, timer=n
 (function(){var s=$('store');s.innerHTML='<option value="">選んでください</option>'+DATA.stores.map(function(x){return '<option'+(x===DATA.store?' selected':'')+'>'+esc(x)+'</option>';}).join('');})();
 function msg(t){ $('msg').textContent=t; }
 function beep(){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
-function add(code, format){
-  var nn=norm(code,format); code=nn.code; format=nn.format;
-  var now=Date.now();
-  if(code===LAST && now-LASTT<2500) return;   // 同じラベルの連続読み取りは1回に
-  LAST=code; LASTT=now; beep();
-  ITEMS.push({code:code, format:format||'', no:'', price:''});
-  render(); msg('読めました：'+code);
+function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
+// お店のラベルとして正しい数字かを確かめる
+function check(code){
+  if(/^\d{13}$/.test(code)) return ean13ok(code) ? 'ラベル' : '';
+  if(/^09\d{18}$/.test(code)) return ean13ok(code.slice(2,15)) ? '値引き' : '';
+  return '';
 }
+var PAUSED=false, CAND='', CANDN=0;
+function add(code, format){
+  if(PAUSED) return;
+  var nn=norm(code,format); code=nn.code; format=nn.format;
+  var kind=check(code);
+  if(!kind){ $('diag').textContent='読み違いの可能性があるので無視しました：'+code+'（'+format+'）'; return; }
+  // 値引きシールは、同じ数字を2回続けて読めたときだけ採用（読み違い防止）
+  if(kind==='値引き'){
+    if(CAND!==code){ CAND=code; CANDN=1; return; }
+    if(++CANDN<2) return;
+  }
+  CAND=''; CANDN=0;
+  PAUSED=true; beep();
+  var dup = ITEMS.length && ITEMS[ITEMS.length-1].code===code;
+  ITEMS.push({code:code, format:format||'', kind:kind, no:'', price:''});
+  render();
+  showNext(dup ? '同じラベルをもう一度読みました。<br>2個目でなければ「消す」を押してください' : (kind==='値引き'?'値引きシールを読みました':'読めました'));
+}
+// 1枚読んだらカメラを止めて、「次を読む」を押すまで待つ（手ぶれで何度も入らないように）
+function showNext(t){
+  $('pmsg').innerHTML=t; $('pause').style.display='flex';
+  msg('「次のラベルを読む」を押すと、続けて読めます');
+}
+function resume(){ $('pause').style.display='none'; PAUSED=false; LAST=''; msg('緑の枠にバーコードを入れてください'); }
 function render(){
   var h='';
   ITEMS.forEach(function(x,i){
     h+='<div class="it"><div class="meta">'+(i+1)+'件目　種類：'+esc(x.format||'不明')+'　桁数：'+x.code.length+'</div>'+
-       '<div class="code">'+esc(x.code)+'</div>'+
+       '<div class="code">'+esc(x.code)+(x.kind==='値引き'?' <span style="font-size:14px;color:#d93025">値引きシール</span>':'')+'</div>'+
        '<div style="margin-top:6px">ラベル番号 <input inputmode="numeric" value="'+esc(x.no)+'" oninput="ITEMS['+i+'].no=this.value">'+
        ' 本体価格 <input inputmode="numeric" value="'+esc(x.price)+'" oninput="ITEMS['+i+'].price=this.value">'+
        ' <button onclick="ITEMS.splice('+i+',1);render()">消す</button></div></div>';
@@ -90,6 +117,7 @@ function makeReader(){
   hints.set(Z.DecodeHintType.TRY_HARDER,true);
   hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.EAN_8,
     Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.ITF,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODABAR]);
+  if(Z.DecodeHintType.ALLOWED_LENGTHS!==undefined) hints.set(Z.DecodeHintType.ALLOWED_LENGTHS, new Int32Array([14,16,18,20,22,24]));
   var r=new Z.MultiFormatReader(); r.setHints(hints); return r;
 }
 // キャンバスの画像からバーコードを読む（読めなければ null）
@@ -133,7 +161,7 @@ $('live').onclick=function(){
   });
 };
 $('stop').onclick=stopCam;
-function stopCam(){ if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; }
+function stopCam(){ $('pause').style.display='none'; PAUSED=false; if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; }
 var busy=false, frame=0, CV=document.createElement('canvas');
 function scanVideo(v){
   if(busy||!v.videoWidth) return; busy=true; frame++;
@@ -159,7 +187,7 @@ $('photo').onchange=function(ev){
   msg('読み取り中…');
   var url=URL.createObjectURL(f); var img=new Image();
   img.onload=function(){
-    var done=function(code,fmt){ URL.revokeObjectURL(url); $('photo').value=''; if(code){add(code,fmt);} else {msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください');} };
+    var done=function(code,fmt){ URL.revokeObjectURL(url); $('photo').value=''; if(code){ var p0=PAUSED; PAUSED=false; CAND=code; CANDN=1; add(code,fmt); if(!stream){ $('pause').style.display='none'; PAUSED=false; } } else {msg('読めませんでした。バーコードに近づけて、ピントが合ってから撮り直してください');} };
     var tryZX=function(){
       if(!reader) return done('');
       // 大きい写真は縮めてから読む（速さと読み取り率のため）
