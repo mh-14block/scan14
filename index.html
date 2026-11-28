@@ -119,6 +119,8 @@ function beep(f){ try{ var a=new (window.AudioContext||window.webkitAudioContext
 var MASTER={}, MAP={}, STORES=[], ITEMS=[], LASTADD=null;
 var reader=null, stream=null, detector=null, timer=null;
 var PAUSED=false, CAND='', CANDN=0;
+var MODE=new URLSearchParams(location.search).get('mode')||'';   // 'label' = ラベル登録
+var REG=[];  // ラベル登録モードで、この画面で読んだもの
 
 // ---------- 通信 ----------
 function apiGet(q){ return fetch(API+'?'+q).then(function(r){return r.json();}).then(function(j){ if(!j.ok) throw new Error(j.error||'エラー'); return j; }); }
@@ -134,6 +136,7 @@ function store(){ return $('store').value; }
 $('store').onchange=function(){ try{localStorage.setItem('haikiStore',store());}catch(e){} refreshDay(); };
 $('date').onchange=refreshDay;
 function refreshDay(){
+  if(MODE==='label') return;
   if(!store()){ $('daybox').innerHTML='<b>店舗を選んでください</b>'; return; }
   $('daybox').textContent='読み込み中…';
   apiGet('action=list&store='+encodeURIComponent(store())+'&date='+$('date').value).then(function(j){
@@ -181,6 +184,7 @@ function add(code, format){
   if(++CANDN<2) return;
   CAND=''; CANDN=0; PAUSED=true; beep();
   var no=MAP[p.code6];
+  if(MODE==='label'){ if(!no) askNew(p); else labelDone(no,p,false); return; }
   if(!no){ askNew(p); return; }
   addItem(no, p);
 }
@@ -203,6 +207,35 @@ $('undo').onclick=function(){
   $('pause').style.display='none'; PAUSED=false; msg('取り消しました');
 };
 
+// ---------- ラベル登録モード ----------
+function labelDone(no,p,isNew){
+  var m=MASTER[no], name=m?m[0]:'★マスタにない番号';
+  REG.unshift({no:no,name:name,code6:p.code6,isNew:isNew}); renderReg();
+  $('pmsg').innerHTML=(isNew?'<b>登録しました</b>':'登録済みです')+'<div class="nm">'+esc(no)+'　'+esc(name)+'</div>';
+  LASTP=p;
+  $('pause').style.display=stream?'flex':'none'; if(!stream) PAUSED=false;
+}
+var LASTP=null;
+function renderReg(){
+  $('list').innerHTML='<div style="font-size:16px;margin:6px 0">この画面で読んだラベル（'+REG.length+'件・新しく登録 '+REG.filter(function(x){return x.isNew;}).length+'件）</div>'+
+    REG.map(function(x){ return '<div class="it"><div class="l"><div class="nm">'+esc(x.no)+'　'+esc(x.name)+'</div><div class="sm">商品コード '+esc(x.code6)+'</div></div>'+
+      (x.isNew?'<span style="color:#188038;font-weight:bold">新規登録</span>':'<span style="color:#5f6368">登録済み</span>')+'</div>'; }).join('');
+}
+if(MODE==='label'){
+  document.title='ラベル登録';
+  document.querySelector('header .t').textContent='ラベル登録（バーコードと番号の対応づけ）';
+  ['daybox','manual','result','showSent','sent'].forEach(function(id){ $(id).style.display='none'; });
+  $('date').parentNode.removeChild($('date').previousSibling); $('date').style.display='none';
+  document.querySelector('footer').style.display='none';
+  $('undo').textContent='番号を直す';
+  $('undo').onclick=function(){ $('pause').style.display='none'; if(LASTP){ REG.shift(); renderReg(); askNew(LASTP); } else PAUSED=false; };
+  $('live').innerHTML='📷 ラベルを読んで登録する';
+  var note=document.createElement('div'); note.className='day';
+  note.innerHTML='ラベルを1枚ずつ読みます。<b>初めての商品</b>だけラベル番号を聞かれるので、ラベル右上の番号を入れてください。<br>ここで登録すると、廃棄入力のときに番号を聞かれなくなります（廃棄の記録はされません）。';
+  $('live').parentNode.insertBefore(note,$('live'));
+}
+function refreshDayGuard(){ return MODE!=='label'; }
+
 // 初めての商品：ラベル番号を1回だけ入れてもらう
 var NEWP=null;
 function askNew(p){
@@ -215,8 +248,11 @@ $('newOk').onclick=function(){
   var no=$('newNo').value.replace(/\D/g,''); if(!no){ $('newNo').focus(); return; }
   if(!MASTER[no] && !confirm('ラベル番号 '+no+' はマスタにありません。このまま登録しますか？')) return;
   MAP[NEWP.code6]=no;
-  apiPost({action:'map', code:NEWP.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()}).catch(function(){ NEWP.newMap=true; });
-  $('mNew').style.display='none'; var p=NEWP; NEWP=null; addItem(no,p);
+  var np=NEWP;
+  apiPost({action:'map', code:np.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()})
+    .catch(function(e){ np.newMap=true; if(MODE==='label'){ delete MAP[np.code6]; alert('登録できませんでした。通信を確認して、もう一度読んでください（'+e.message+'）'); REG.shift(); renderReg(); } });
+  $('mNew').style.display='none'; var p=NEWP; NEWP=null;
+  if(MODE==='label') labelDone(no,p,true); else addItem(no,p);
 };
 
 // 手入力
