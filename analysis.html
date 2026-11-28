@@ -110,8 +110,10 @@ function load(){
   fetch(API+'?action=data&from='+$('from').value+'&to='+$('to').value).then(function(r){return r.json();}).then(function(j){
     if(!j.ok) throw new Error(j.error);
     ROWS=j.rows.map(function(r){return {date:r[0],store:r[1],no:r[2],name:r[3],price:r[4],qty:r[5],amount:r[6],disc:r[7],manual:r[8],dept:r[9]||'未分類'};});
-    var cur=$('dept').value, ds0={}; ROWS.forEach(function(r){ds0[r.dept]=1;}); if(cur) ds0[cur]=1;
-    $('dept').innerHTML='<option value="">全部門</option>'+Object.keys(ds0).sort().map(function(x){return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>';}).join('');
+    // 部門の選択欄：商品マスタの全部門（マスタの順）＋データにだけある部門（未分類など）
+    var cur=$('dept').value, list=(j.depts||[]).slice();
+    ROWS.forEach(function(r){ if(list.indexOf(r.dept)<0) list.push(r.dept); }); if(cur&&list.indexOf(cur)<0) list.push(cur);
+    $('dept').innerHTML='<option value="">全部門</option>'+list.map(function(x){return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>';}).join('');
     if(!STORES.length){ STORES=j.stores; var q=new URLSearchParams(location.search).get('store')||'';
       $('store').innerHTML='<option value="">全店舗</option>'+STORES.map(function(s){return '<option'+(s===q?' selected':'')+'>'+esc(s)+'</option>';}).join(''); }
     render();
