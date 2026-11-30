@@ -180,13 +180,14 @@ function start(){
 function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
 function discount(code){
   var d=String(code).replace(/\D/g,'');
-  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^0[24]/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
+  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^(0[24]|63)/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
   return '';
 }
 // ラベル：04 + 商品コード6桁 + 本体価格4桁 + 検算1桁 ／ 値引きシール：09 + ラベル13桁 + 値引き情報5桁
 function parse(code){
   var c=String(code);
-  if(/^\d{13}$/.test(c) && ean13ok(c) && /^0[24]/.test(c)) return {label:c, code6:c.slice(2,8), price:+c.slice(8,12), disc:''};
+  if(/^\d{13}$/.test(c) && ean13ok(c) && /^(0[24]|63)/.test(c))   // 04：AO／02：mac／63：杏林堂（KD）
+    return {label:c, code6:c.slice(2,8), price:+c.slice(8,12), disc:''};
   var s=discount(c);
   if(s){ var l=s.slice(2,15); return {label:l, code6:l.slice(2,8), price:+l.slice(8,12), disc:'値引き '+s.slice(15)}; }
   return null;
