@@ -186,6 +186,11 @@ function discount(code){
 // ラベル：04 + 商品コード6桁 + 本体価格4桁 + 検算1桁 ／ 値引きシール：09 + ラベル13桁 + 値引き情報5桁
 function parse(code){
   var c=String(code);
+  // サンドラッグ（SU）：21 ＋ 4 ＋ ラベル番号4桁 ＋ 税込価格5桁 ＋ 検算1桁（ラベル番号が直接入っているので対応表は不要）
+  if(/^21\d{11}$/.test(c) && ean13ok(c)){
+    var tax=+c.slice(7,12);
+    return {label:c, code6:'', no:String(+c.slice(3,7)), price:Math.floor((tax*100+107)/108), tax:tax, disc:''};   // 本体＝税込÷1.08（切り上げ）
+  }
   if(/^\d{13}$/.test(c) && ean13ok(c) && /^(0[24]|63)/.test(c))   // 04：AO／02：mac／63：杏林堂（KD）
     return {label:c, code6:c.slice(2,8), price:+c.slice(8,12), disc:''};
   var s=discount(c);
@@ -213,7 +218,7 @@ function add(code, format, force){
     if(++CANDN<2) return;
   }
   CAND=''; CANDN=0; HANDLED[key]=true; SEEN[key]=now;
-  var no=MAP[p.code6];
+  var no=p.no||MAP[p.code6];
   if(MODE==='label'){ beep(); if(!no){ PAUSED=true; askNew(p); } else labelDone(no,p,false); return; }
   if(!no){ beep(); PAUSED=true; askNew(p); return; }
   // 同じ商品・同じ金額がすでに一覧にあるときだけ確認する（計量品で金額が違えばそのまま追加）
