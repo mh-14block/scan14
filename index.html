@@ -452,7 +452,7 @@ function showSent(j){
     $('xOk').disabled=false; $('xOk').textContent='OK（取り消す）';
     $('xOk').onclick=function(){
       $('xOk').disabled=true; $('xOk').textContent='取り消し中…';
-      apiPost({action:'delete', ids:sel.map(function(x){return x.id;}), store:store()}).then(function(r){
+      apiPost({action:'delete', ids:sel.map(function(x){return x.id;}), store:store(), date:$('date').value}).then(function(r){
         $('mCancelSent').style.display='none'; toast(r.deleted+'件を取り消しました'); refreshDay(); $('showSent').onclick();
       }).catch(function(e){ $('xOk').disabled=false; $('xOk').textContent='OK（取り消す）'; $('xBody').insertAdjacentHTML('beforeend','<div style="color:#d93025;margin-top:8px">取り消せませんでした（'+esc(e.message)+'）</div>'); });
     };
