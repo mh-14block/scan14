@@ -104,6 +104,12 @@
   <div class="btns"><button class="cancel" id="mCancel">やめる</button><button class="ok" id="mOk">追加</button></div>
 </div></div>
 
+<div class="modal" id="mCancelSent"><div class="box">
+  <h3>送信の取り消し</h3>
+  <div id="xBody"></div>
+  <div class="btns"><button class="cancel" onclick="$('mCancelSent').style.display='none'">やめる</button><button class="ok" id="xOk" style="background:#d93025">OK（取り消す）</button></div>
+</div></div>
+
 <div class="modal" id="mConfirm"><div class="box">
   <h3 id="cTitle">この内容で送信しますか？</h3>
   <div id="cBody"></div>
@@ -395,23 +401,47 @@ $('showSent').onclick=function(){
   apiGet('action=list&store='+encodeURIComponent(store())+'&date='+$('date').value).then(showSent)
     .catch(function(e){ $('sent').textContent='読み込めませんでした（'+e.message+'）'; });
 };
+// ---------- 送信済みの確認・まとめて取り消し ----------
+var SENT=[];
 function showSent(j){
-  if(!j.items.length){ $('sent').innerHTML='<p>'+label($('date').value)+'分の送信はまだありません。</p>'; return; }
+  SENT=j.items||[];
+  if(!SENT.length){ $('sent').innerHTML='<p>'+label($('date').value)+'分の送信はまだありません。</p>'; return; }
   $('sent').innerHTML='<p style="font-size:16px">'+label($('date').value)+'分 合計 <b>'+yen(j.day.total)+'</b>'+
     '　<button class="copy" style="margin:0;padding:8px 12px;font-size:15px" onclick="copyText(\''+j.day.total+'\',this)">金額をコピー</button></p>'+
-    '<table class="sent">'+j.items.map(function(x){
-      return '<tr><td>'+esc(x.name)+'<br><span style="color:#5f6368;font-size:13px">'+esc(x.no)+'　'+esc(x.sent)+(x.disc?'　値引き品':'')+'</span></td>'+
-        '<td>'+yen(x.price)+'×'+x.qty+'</td><td style="text-align:right"><b>'+yen(x.amount)+'</b></td>'+
-        '<td><button class="del" onclick="cancelSent(\''+esc(x.id)+'\',\''+esc(x.name).replace(/'/g,'')+'\',this)">取り消す</button></td></tr>';
-    }).join('')+'</table>';
-}
-var CANCEL_ARM='';
-function cancelSent(id,name,btn){
-  // 1回目は「本当に取り消す」に変わるだけ。2回目で取り消す
-  if(CANCEL_ARM!==id){ CANCEL_ARM=id; if(btn){ btn.textContent='本当に取り消す'; btn.style.background='#d93025'; btn.style.color='#fff'; } return; }
-  CANCEL_ARM='';
-  apiPost({action:'delete', id:id, store:store()}).then(function(){ refreshDay(); $('showSent').onclick(); })
-    .catch(function(e){ alert('取り消せませんでした（'+e.message+'）'); });
+    '<div style="font-size:15px;color:#5f6368;margin:4px 0">取り消したい行に✓を付けてください</div>'+
+    '<table class="sent"><tr><td colspan="4"><label style="font-size:16px"><input type="checkbox" id="selAll" style="width:24px;height:24px;vertical-align:middle"> 全部選ぶ</label></td></tr>'+
+    SENT.map(function(x,i){
+      return '<tr><td style="width:40px"><input type="checkbox" class="selSent" data-i="'+i+'" style="width:26px;height:26px"></td>'+
+        '<td>'+esc(x.name)+'<br><span style="color:#5f6368;font-size:13px">'+esc(x.no)+'　'+esc(x.sent)+(x.disc?'　値引き品':'')+'</span></td>'+
+        '<td>'+yen(x.price)+'×'+x.qty+'</td><td style="text-align:right"><b>'+yen(x.amount)+'</b></td></tr>';
+    }).join('')+'</table>'+
+    '<button id="cancelSel" style="display:none;width:100%;font-size:20px;padding:14px;margin-top:10px;border:0;border-radius:12px;background:#d93025;color:#fff"></button>';
+  var boxes=document.querySelectorAll('.selSent');
+  function upd(){
+    var n=0,a=0; Array.prototype.forEach.call(boxes,function(b){ if(b.checked){ n++; a+=SENT[+b.getAttribute('data-i')].amount; } });
+    $('cancelSel').style.display=n?'block':'none'; $('cancelSel').textContent='選んだ '+n+' 件（'+yen(a)+'）を取り消す';
+    $('selAll').checked=n===boxes.length;
+  }
+  Array.prototype.forEach.call(boxes,function(b){ b.onchange=upd; });
+  $('selAll').onchange=function(){ var c=this.checked; Array.prototype.forEach.call(boxes,function(b){ b.checked=c; }); upd(); };
+  $('cancelSel').onclick=function(){
+    var sel=[]; Array.prototype.forEach.call(boxes,function(b){ if(b.checked) sel.push(SENT[+b.getAttribute('data-i')]); });
+    if(!sel.length) return;
+    var tot=sel.reduce(function(a,x){return a+x.amount;},0);
+    $('xBody').innerHTML='<div style="font-size:17px;margin-bottom:8px">'+label($('date').value)+'分　'+esc(store())+'</div>'+
+      '<div style="max-height:40vh;overflow:auto;border:1px solid #eee;border-radius:8px;padding:6px 10px">'+
+      sel.map(function(x){ return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #f1f1f1"><span>'+esc(x.name)+'　'+yen(x.price)+'×'+x.qty+'</span><b>'+yen(x.amount)+'</b></div>'; }).join('')+
+      '</div><div style="font-size:20px;margin-top:10px">合計 <b>'+sel.length+'件　'+yen(tot)+'</b> を取り消します。</div>'+
+      '<div style="color:#d93025;margin-top:6px">取り消すと元に戻せません。よろしいですか？</div>';
+    $('xOk').disabled=false; $('xOk').textContent='OK（取り消す）';
+    $('xOk').onclick=function(){
+      $('xOk').disabled=true; $('xOk').textContent='取り消し中…';
+      apiPost({action:'delete', ids:sel.map(function(x){return x.id;}), store:store()}).then(function(r){
+        $('mCancelSent').style.display='none'; toast(r.deleted+'件を取り消しました'); refreshDay(); $('showSent').onclick();
+      }).catch(function(e){ $('xOk').disabled=false; $('xOk').textContent='OK（取り消す）'; $('xBody').insertAdjacentHTML('beforeend','<div style="color:#d93025;margin-top:8px">取り消せませんでした（'+esc(e.message)+'）</div>'); });
+    };
+    $('mCancelSent').style.display='flex';
+  };
 }
 
 // ---------- 読み取りエンジン（試験で調整したもの） ----------
