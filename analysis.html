@@ -58,7 +58,7 @@
   <input type="date" id="from"> 〜 <input type="date" id="to">
   <span class="seg" id="quick">
     <button class="nav" id="prev">◀</button><button data-q="y">昨日</button><button class="nav" id="next">▶</button>
-    <button data-q="7">直近7日</button><button data-q="28">直近4週</button><button data-q="tm">今月</button><button data-q="lm">先月</button>
+    <button data-q="7">直近7日</button><button data-q="tm">今月</button><button data-q="lm">先月</button>
   </span>
   <button class="btn" id="csv">CSVで保存</button>
 </div>
@@ -81,6 +81,11 @@
   <details><summary>表で見る</summary><div id="tDept"></div></details></div>
 <div class="card"><h2>商品別の廃棄金額（上位15）</h2><div class="d">ラベル番号ごとの合計</div><div class="chart" id="cItem"></div></div>
 <div class="card"><h2>商品別の一覧</h2><div class="d">見出しを押すと並べ替え</div><div id="tItem"></div></div>
+<div class="card" id="dowItemCard"><h2>曜日別の廃棄一覧（商品×曜日）</h2>
+  <div class="d">どの商品が何曜日に多く廃棄されているか。色が濃いほど多い。期間は「今月」「先月」など長めがおすすめ</div>
+  <div class="seg" style="margin-bottom:8px"><button id="dwQ" class="on">個数</button><button id="dwA">金額</button>
+    <span style="margin-left:10px"></span><button id="dwT" class="on">合計</button><button id="dwM">1日平均</button></div>
+  <div id="tDowItem"></div></div>
 <div class="tip" id="tip"></div>
 </div>
 <script>
@@ -219,8 +224,29 @@ function render(){
   var top=ITEMS.slice().sort(function(a,b){return b.a-a.a;}).slice(0,15);
   hbars($('cItem'),top.map(function(x){return {label:x.name,value:x.a,text:yen(x.a),tip:esc(x.no)+'　'+esc(x.name)+'<br><b>'+yen(x.a)+'</b>　'+x.q+'個<br>廃棄のあった日 '+x.n+'日'};}));
   itemTable();
+  DOWROWS=rows; DOWDS=ds; dowItemTable();
 }
 var ITEMS=[], SORT={k:'a',d:-1};
+// ---------- 曜日別の廃棄一覧（商品×曜日） ----------
+var DOWROWS=[], DOWDS=[], DW={v:'q',m:'t'};
+function dowItemTable(){
+  var one=DOWDS.length===1; $('dowItemCard').style.display=one?'none':''; if(one) return;
+  var order=[1,2,3,4,5,6,0], nDay=[0,0,0,0,0,0,0];
+  DOWDS.forEach(function(d){ nDay[pd(d).getDay()]++; });
+  var by={};
+  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(); if(!by[r.no]) by[r.no]={no:r.no,name:r.name,dept:r.dept,v:[0,0,0,0,0,0,0]}; by[r.no].v[w]+=DW.v==='q'?r.qty:r.amount; });
+  var list=Object.keys(by).map(function(k){ var x=by[k]; if(DW.m==='m') x.v=x.v.map(function(v,w){return nDay[w]?v/nDay[w]:0;}); x.t=x.v.reduce(function(a,b){return a+b;},0); return x; })
+    .sort(function(a,b){return b.t-a.t;});
+  if(!list.length){ $('tDowItem').innerHTML='<div class="d">データがありません</div>'; return; }
+  var max=0; list.forEach(function(x){ x.v.forEach(function(v){ if(v>max) max=v; }); });
+  var fmt=function(v){ if(!v) return ''; return DW.v==='a'?yen(v):(DW.m==='m'?(Math.round(v*10)/10):num(v)); };
+  var cell=function(v){ var a=max?v/max:0; return '<td style="background:rgba(37,125,224,'+(v?(0.08+a*0.6).toFixed(2):0)+');'+(a>0.6?'color:#fff;':'')+'">'+fmt(v)+'</td>'; };
+  var tot=[0,0,0,0,0,0,0]; list.forEach(function(x){ x.v.forEach(function(v,w){ tot[w]+=v; }); });
+  $('tDowItem').innerHTML='<div class="sc"><table><tr><th class="l">商品</th><th class="l">部門</th>'+order.map(function(w){return '<th>'+DOW[w]+(nDay[w]?'<br><span style="font-weight:400;font-size:11px">'+nDay[w]+'日</span>':'')+'</th>';}).join('')+'<th>計</th></tr>'+
+    '<tr style="font-weight:700"><td class="l">全商品</td><td class="l"></td>'+order.map(function(w){return '<td>'+fmt(tot[w])+'</td>';}).join('')+'<td>'+fmt(tot.reduce(function(a,b){return a+b;},0))+'</td></tr>'+
+    list.map(function(x){ return '<tr><td class="l">'+esc(x.no)+'　'+esc(x.name)+'</td><td class="l">'+esc(x.dept||'')+'</td>'+order.map(function(w){return cell(x.v[w]);}).join('')+'<td><b>'+fmt(x.t)+'</b></td></tr>'; }).join('')+'</table></div>';
+}
+function dwSet(k,v){ DW[k]=v; $('dwQ').className=DW.v==='q'?'on':''; $('dwA').className=DW.v==='a'?'on':''; $('dwT').className=DW.m==='t'?'on':''; $('dwM').className=DW.m==='m'?'on':''; dowItemTable(); }
 function itemTable(){
   var cols=[['no','ラベル番号','l'],['name','商品名','l'],['dept','部門','l'],['a','廃棄金額'],['q','個数'],['avg','1個平均'],['n','廃棄日数']];
   if(!$('store').value) cols.push(['ns','店舗数']);
@@ -283,5 +309,6 @@ $('csv').onclick=function(){
   var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'}), a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download='廃棄明細_'+scopeLabel().replace(/\s/g,'')+'_'+(dp||'全部門')+'_'+$('from').value+'_'+$('to').value+'.csv'; a.click();
 };
+$('dwQ').onclick=function(){dwSet('v','q');}; $('dwA').onclick=function(){dwSet('v','a');}; $('dwT').onclick=function(){dwSet('m','t');}; $('dwM').onclick=function(){dwSet('m','m');};
 setQuick('y');   // 開いたときは昨日1日分
 </script></body></html>
