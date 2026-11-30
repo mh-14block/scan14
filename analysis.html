@@ -50,11 +50,14 @@
 <body><div class="viz-root">
 <header><h1>廃棄分析（バーコード廃棄入力）</h1><div class="s">金額は本体価格（税抜）。値引き品も元の本体価格で計上しています。</div></header>
 <div class="filters">
+  <select id="blk"><option value="">全ブロック</option></select>
+  <select id="area"><option value="">全エリア</option></select>
+  <select id="grp"><option value="">全グループ</option></select>
   <select id="store"><option value="">全店舗</option></select>
   <select id="dept"><option value="">全部門</option></select>
   <input type="date" id="from"> 〜 <input type="date" id="to">
   <span class="seg" id="quick">
-    <button class="nav" id="prev">◀</button><button data-q="y">昨日</button><button data-q="t">今日</button><button class="nav" id="next">▶</button>
+    <button class="nav" id="prev">◀</button><button data-q="y">昨日</button><button class="nav" id="next">▶</button>
     <button data-q="7">直近7日</button><button data-q="28">直近4週</button><button data-q="tm">今月</button><button data-q="lm">先月</button>
   </span>
   <button class="btn" id="csv">CSVで保存</button>
@@ -72,6 +75,8 @@
     <details><summary>表で見る</summary><div id="tDow"></div></details></div>
 </div>
 
+<div class="card" id="grpCard"><h2>エリア・グループ別の廃棄金額</h2><div class="d" id="grpD"></div><div class="chart" id="cGrp"></div>
+  <details><summary>表で見る</summary><div id="tGrp"></div></details></div>
 <div class="card" id="deptCard"><h2>部門別の廃棄金額</h2><div class="d">期間合計（部門は統一商品マスタのB列）</div><div class="chart" id="cDept"></div>
   <details><summary>表で見る</summary><div id="tDept"></div></details></div>
 <div class="card"><h2>商品別の廃棄金額（上位15）</h2><div class="d">ラベル番号ごとの合計</div><div class="chart" id="cItem"></div></div>
@@ -89,13 +94,12 @@ function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 function pd(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
 var DOW='日月火水木金土';
 function md(s){var d=pd(s);return (d.getMonth()+1)+'/'+d.getDate()+'（'+DOW[d.getDay()]+'）';}
-var ROWS=[], STORES=[];
+var ROWS=[], STORES=[], INFO=[];
 
 // ---------- 期間 ----------
 function setQuick(q){
   var y=new Date(); y.setDate(y.getDate()-1); var f=new Date(y), t=new Date(y);
   if(q==='y'){ /* 昨日1日 */ }
-  else if(q==='t'){ f=new Date(); t=new Date(); }
   else if(q==='7'){f.setDate(y.getDate()-6);} else if(q==='28'){f.setDate(y.getDate()-27);}
   else if(q==='tm'){var n=new Date(); f=new Date(n.getFullYear(),n.getMonth(),1); t=y<f?f:y;}
   else if(q==='lm'){var n2=new Date(); f=new Date(n2.getFullYear(),n2.getMonth()-1,1); t=new Date(n2.getFullYear(),n2.getMonth(),0);}
@@ -108,16 +112,35 @@ Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),
 function shift(dir){
   var f=pd($('from').value), t=pd($('to').value), n=Math.round((t-f)/864e5)+1;
   f.setDate(f.getDate()+dir*n); t.setDate(t.getDate()+dir*n);
+  var yy=new Date(); yy.setDate(yy.getDate()-1); yy.setHours(0,0,0,0);
+  if(dir>0 && t>yy) return;   // 昨日より先へは進まない（廃棄は前日分を入力するため）
   $('from').value=iso(f); $('to').value=iso(t);
   var td=iso(new Date()), yd=new Date(); yd.setDate(yd.getDate()-1); yd=iso(yd);
   Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),function(b){ var q=b.getAttribute('data-q');
-    b.className=(n===1&&((q==='y'&&$('from').value===yd)||(q==='t'&&$('from').value===td)))?'on':''; });
+    b.className=(n===1&&q==='y'&&$('from').value===yd)?'on':''; });
   load();
 }
 $('prev').onclick=function(){shift(-1);}; $('next').onclick=function(){shift(1);};
 $('from').onchange=$('to').onchange=function(){Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),function(b){b.className='';}); load();};
 $('dept').onchange=function(){ render(); };
-$('store').onchange=function(){ try{history.replaceState(null,'','?store='+encodeURIComponent($('store').value));}catch(e){} render(); };
+$('store').onchange=function(){ render(); };
+// ---------- ブロック → エリア → グループ → 店舗 の絞り込み ----------
+function uniq(a){ var o=[]; a.forEach(function(x){ if(x&&o.indexOf(x)<0) o.push(x); }); return o; }
+function opts(id,all,list,cur){ $(id).innerHTML='<option value="">'+all+'</option>'+list.map(function(x){return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>';}).join('');
+  $(id).style.display=list.length>1||cur?'':'none'; }
+function buildHier(first){
+  var q=new URLSearchParams(location.search);
+  var b=first?(q.get('block')||''):$('blk').value, a=first?(q.get('area')||''):$('area').value, g=first?(q.get('group')||''):$('grp').value, s=first?(q.get('store')||''):$('store').value;
+  opts('blk','全ブロック',uniq(INFO.map(function(x){return x.block;})),b);
+  var L=INFO.filter(function(x){return !b||x.block===b;}); var al=uniq(L.map(function(x){return x.area;})); if(al.indexOf(a)<0) a=''; opts('area','全エリア',al,a);
+  L=L.filter(function(x){return !a||x.area===a;}); var gl=uniq(L.map(function(x){return x.group;})); if(gl.indexOf(g)<0) g=''; opts('grp','全グループ',gl,g);
+  L=L.filter(function(x){return !g||x.group===g;}); var sl=L.map(function(x){return x.name;}); if(sl.indexOf(s)<0) s='';
+  $('store').innerHTML='<option value="">'+(g?'グループ内の全店舗':a?'エリア内の全店舗':b?'ブロック内の全店舗':'全店舗')+'</option>'+sl.map(function(x){return '<option'+(x===s?' selected':'')+'>'+esc(x)+'</option>';}).join('');
+  STORES=sl;   // 今の絞り込みに入る店舗
+}
+['blk','area','grp'].forEach(function(id){ $(id).onchange=function(){ buildHier(false); render(); }; });
+function scopeLabel(){ return $('store').value||$('grp').value&&($('area').value+' '+$('grp').value)||$('area').value||$('blk').value||'全店舗'; }
+function info(n){ for(var i=0;i<INFO.length;i++) if(INFO[i].name===n) return INFO[i]; return {}; }
 
 function load(){
   if($('from').value>$('to').value){ $('msg').textContent='期間の始まりが終わりより後になっています'; return; }
@@ -129,8 +152,7 @@ function load(){
     var cur=$('dept').value, list=(j.depts||[]).slice();
     ROWS.forEach(function(r){ if(list.indexOf(r.dept)<0) list.push(r.dept); }); if(cur&&list.indexOf(cur)<0) list.push(cur);
     $('dept').innerHTML='<option value="">全部門</option>'+list.map(function(x){return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>';}).join('');
-    if(!STORES.length){ STORES=j.stores; var q=new URLSearchParams(location.search).get('store')||'';
-      $('store').innerHTML='<option value="">全店舗</option>'+STORES.map(function(s){return '<option'+(s===q?' selected':'')+'>'+esc(s)+'</option>';}).join(''); }
+    if(!INFO.length){ INFO=j.storeInfo||(j.stores||[]).map(function(s){return {name:s,block:'',area:'',group:''};}); buildHier(true); }
     render();
   }).catch(function(e){ $('msg').textContent='データを読み込めませんでした（'+e.message+'）'; });
 }
@@ -138,8 +160,8 @@ function load(){
 // ---------- 集計 ----------
 function days(){ var out=[], d=pd($('from').value), t=pd($('to').value); while(d<=t){ out.push(iso(d)); d.setDate(d.getDate()+1);} return out; }
 function render(){
-  var st=$('store').value, dp=$('dept').value, rows=ROWS.filter(function(r){return (!st||r.store===st)&&(!dp||r.dept===dp);}), ds=days();
-  $('msg').textContent=(st||'全店舗')+'・'+(dp||'全部門')+'　'+(ds.length===1?md(ds[0])+'（1日）':md($('from').value)+'〜'+md($('to').value)+'（'+ds.length+'日間）')+(rows.length?'':'　この期間のデータはありません');
+  var st=$('store').value, dp=$('dept').value, rows=ROWS.filter(function(r){return (st?r.store===st:STORES.indexOf(r.store)>=0)&&(!dp||r.dept===dp);}), ds=days();
+  $('msg').textContent=scopeLabel()+'・'+(dp||'全部門')+'　'+(ds.length===1?md(ds[0])+'（1日）':md($('from').value)+'〜'+md($('to').value)+'（'+ds.length+'日間）')+(rows.length?'':'　この期間のデータはありません');
   var tot=0,qty=0,man=0; rows.forEach(function(r){tot+=r.amount;qty+=r.qty;if(r.manual)man+=r.amount;});
   var inDays={}; rows.forEach(function(r){inDays[r.date]=1;}); var nIn=Object.keys(inDays).length;
   var one=ds.length===1, sIn={}; rows.forEach(function(r){sIn[r.store]=1;});
@@ -165,6 +187,17 @@ function render(){
     var sd=Object.keys(bs).map(function(s){var n=Object.keys(bs[s].d).length;return {label:s,value:bs[s].a,avg:n?bs[s].a/n:0,n:n};}).sort(function(a,b){return b.value-a.value;});
     hbars($('cStore'),sd.map(function(x){return {label:x.label,value:x.value,text:(one&&!x.n)?'未入力':yen(x.value),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b><br>1日平均 '+yen(x.avg)+'（入力 '+x.n+'日）'};}));
     $('tStore').innerHTML=table(['店舗','廃棄金額','入力日数','1日平均'],sd.map(function(x){return [esc(x.label),yen(x.value),x.n,yen(x.avg)];}));
+  }
+  // エリア・グループ別（店舗を選んでいない＆2グループ以上のとき）
+  var gs={}; STORES.forEach(function(n){ var f=info(n), k=(f.area||'')+' '+(f.group||''); if(!gs[k]) gs[k]={a:0,ns:0,inp:{}}; gs[k].ns++; });
+  rows.forEach(function(r){ var f=info(r.store), k=(f.area||'')+' '+(f.group||''); if(!gs[k]) gs[k]={a:0,ns:0,inp:{}}; gs[k].a+=r.amount; gs[k].inp[r.store]=1; });
+  var gk=Object.keys(gs);
+  $('grpCard').style.display=(!st&&gk.length>1)?'':'none';
+  if(!st&&gk.length>1){
+    var gd=gk.map(function(k){return {label:k.trim()||'（未設定）',value:gs[k].a,ns:gs[k].ns,ni:Object.keys(gs[k].inp).length};}).sort(function(a,b){return b.value-a.value;});
+    $('grpD').textContent=one?md(ds[0])+' の合計（入力済み店舗数／店舗数）':'期間合計（1店舗あたりの金額も表で確認できます）';
+    hbars($('cGrp'),gd.map(function(x){return {label:x.label,value:x.value,text:yen(x.value)+(one?'（'+x.ni+'/'+x.ns+'店）':''),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b><br>'+x.ns+'店舗　1店舗あたり '+yen(x.ns?x.value/x.ns:0)};}));
+    $('tGrp').innerHTML=table(['エリア・グループ','廃棄金額','店舗数','入力のあった店舗','1店舗あたり'],gd.map(function(x){return [esc(x.label),yen(x.value),x.ns,x.ni,yen(x.ns?x.value/x.ns:0)];}));
   }
   // 部門別
   $('deptCard').style.display=dp?'none':'';
@@ -244,11 +277,11 @@ var rt; window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeo
 
 // ---------- CSV ----------
 $('csv').onclick=function(){
-  var st=$('store').value, dp=$('dept').value, rows=ROWS.filter(function(r){return (!st||r.store===st)&&(!dp||r.dept===dp);});
+  var st=$('store').value, dp=$('dept').value, rows=ROWS.filter(function(r){return (st?r.store===st:STORES.indexOf(r.store)>=0)&&(!dp||r.dept===dp);});
   var lines=[['廃棄日','店舗','部門','ラベル番号','商品名','本体価格','個数','廃棄金額','値引き品','手入力'].join(',')].concat(rows.map(function(r){
     return [r.date,r.store,r.dept,r.no,'"'+String(r.name).replace(/"/g,'""')+'"',r.price,r.qty,r.amount,r.disc?'○':'',r.manual?'○':''].join(',');}));
   var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'}), a=document.createElement('a');
-  a.href=URL.createObjectURL(blob); a.download='廃棄明細_'+(st||'全店舗')+'_'+(dp||'全部門')+'_'+$('from').value+'_'+$('to').value+'.csv'; a.click();
+  a.href=URL.createObjectURL(blob); a.download='廃棄明細_'+scopeLabel().replace(/\s/g,'')+'_'+(dp||'全部門')+'_'+$('from').value+'_'+$('to').value+'.csv'; a.click();
 };
 setQuick('y');   // 開いたときは昨日1日分
 </script></body></html>

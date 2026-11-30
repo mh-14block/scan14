@@ -137,7 +137,7 @@ function label(s){ var p=s.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); retu
 (function(){ var d=new Date(); d.setDate(d.getDate()-1); $('date').value=iso(d); })();
 // URLで店舗が決まっていれば固定（店舗ごとのURL）。決まっていないときだけ選択欄を出す
 var FIXED=(new URLSearchParams(location.search).get('store')||'').trim();
-var STORES_DEFAULT=['SU味美店','AO矢作店','KD根洗店','AO上重原店','AO北方中央店','AO西尾桜町店','AO中島中町店','AO上川手店','AO大佐野店','AO春日店','AO小瀬店'];
+var STORES_DEFAULT=["AO上重原店", "AO明和店", "AO羽津店", "AO菰野店", "AO上川手店", "AO北方中央店", "AO竹鼻店", "AO関ケ原店", "AO大佐野店", "AO小瀬店", "AO岐阜県庁前店", "AO春日店", "AO高富店", "AO広見店", "AO新池店", "AO犬山上野店", "AO皐ケ丘店", "SU味美店", "AO中島中町店", "AO元浜店", "AO武豊店", "AO矢作店", "AO西尾桜町店", "KD根洗店"];
 function store(){ return MODE==='label' ? '登録用' : (FIXED || $('store').value); }
 function fillStores(list){
   if(FIXED||MODE==='label') return;
