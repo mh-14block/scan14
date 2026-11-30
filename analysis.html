@@ -16,6 +16,7 @@
   .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 18px 12px;position:sticky;top:0;background:var(--bg);z-index:5}
   .filters select,.filters input{font-size:16px;padding:7px 8px;border:1px solid var(--grid);border-radius:8px;background:var(--surface-1);color:var(--text-primary)}
   .seg button{font-size:14px;padding:8px 10px;border:1px solid var(--grid);background:var(--surface-1);color:var(--text-primary);border-radius:8px;cursor:pointer}
+  .seg button.nav{font-weight:bold;padding:8px 12px}
   .seg button.on{background:var(--series-1);color:#fff;border-color:var(--series-1)}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:0 18px}
   .tile{background:var(--surface-1);border-radius:12px;padding:14px 16px}
@@ -53,6 +54,7 @@
   <select id="dept"><option value="">全部門</option></select>
   <input type="date" id="from"> 〜 <input type="date" id="to">
   <span class="seg" id="quick">
+    <button class="nav" id="prev">◀</button><button data-q="y">昨日</button><button data-q="t">今日</button><button class="nav" id="next">▶</button>
     <button data-q="7">直近7日</button><button data-q="28">直近4週</button><button data-q="tm">今月</button><button data-q="lm">先月</button>
   </span>
   <button class="btn" id="csv">CSVで保存</button>
@@ -60,13 +62,13 @@
 <div class="msg" id="msg">読み込み中…</div>
 <div class="grid" id="tiles"></div>
 
-<div class="card"><h2>日別の廃棄金額</h2><div class="d" id="dayD"></div><div class="chart" id="cDay"></div>
+<div class="card" id="dayCard"><h2>日別の廃棄金額</h2><div class="d" id="dayD"></div><div class="chart" id="cDay"></div>
   <details><summary>表で見る</summary><div id="tDay"></div></details></div>
 
 <div class="two">
-  <div class="card" id="storeCard"><h2>店舗別の廃棄金額</h2><div class="d">期間合計・1日平均</div><div class="chart" id="cStore"></div>
+  <div class="card" id="storeCard"><h2>店舗別の廃棄金額</h2><div class="d" id="storeD">期間合計・1日平均</div><div class="chart" id="cStore"></div>
     <details><summary>表で見る</summary><div id="tStore"></div></details></div>
-  <div class="card"><h2>曜日別の廃棄金額（1日平均）</h2><div class="d">その曜日が期間内にあった日数で割った平均</div><div class="chart" id="cDow"></div>
+  <div class="card" id="dowCard"><h2>曜日別の廃棄金額（1日平均）</h2><div class="d">その曜日が期間内にあった日数で割った平均</div><div class="chart" id="cDow"></div>
     <details><summary>表で見る</summary><div id="tDow"></div></details></div>
 </div>
 
@@ -92,15 +94,28 @@ var ROWS=[], STORES=[];
 // ---------- 期間 ----------
 function setQuick(q){
   var y=new Date(); y.setDate(y.getDate()-1); var f=new Date(y), t=new Date(y);
-  if(q==='7'){f.setDate(y.getDate()-6);} else if(q==='28'){f.setDate(y.getDate()-27);}
+  if(q==='y'){ /* 昨日1日 */ }
+  else if(q==='t'){ f=new Date(); t=new Date(); }
+  else if(q==='7'){f.setDate(y.getDate()-6);} else if(q==='28'){f.setDate(y.getDate()-27);}
   else if(q==='tm'){var n=new Date(); f=new Date(n.getFullYear(),n.getMonth(),1); t=y<f?f:y;}
   else if(q==='lm'){var n2=new Date(); f=new Date(n2.getFullYear(),n2.getMonth()-1,1); t=new Date(n2.getFullYear(),n2.getMonth(),0);}
   $('from').value=iso(f); $('to').value=iso(t);
-  Array.prototype.forEach.call(document.querySelectorAll('#quick button'),function(b){b.className=b.getAttribute('data-q')===q?'on':'';});
+  Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),function(b){b.className=b.getAttribute('data-q')===q?'on':'';});
   load();
 }
-Array.prototype.forEach.call(document.querySelectorAll('#quick button'),function(b){b.onclick=function(){setQuick(b.getAttribute('data-q'));};});
-$('from').onchange=$('to').onchange=function(){Array.prototype.forEach.call(document.querySelectorAll('#quick button'),function(b){b.className='';}); load();};
+Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),function(b){b.onclick=function(){setQuick(b.getAttribute('data-q'));};});
+// ◀ ▶：期間を前後にずらす（1日なら1日ずつ）
+function shift(dir){
+  var f=pd($('from').value), t=pd($('to').value), n=Math.round((t-f)/864e5)+1;
+  f.setDate(f.getDate()+dir*n); t.setDate(t.getDate()+dir*n);
+  $('from').value=iso(f); $('to').value=iso(t);
+  var td=iso(new Date()), yd=new Date(); yd.setDate(yd.getDate()-1); yd=iso(yd);
+  Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),function(b){ var q=b.getAttribute('data-q');
+    b.className=(n===1&&((q==='y'&&$('from').value===yd)||(q==='t'&&$('from').value===td)))?'on':''; });
+  load();
+}
+$('prev').onclick=function(){shift(-1);}; $('next').onclick=function(){shift(1);};
+$('from').onchange=$('to').onchange=function(){Array.prototype.forEach.call(document.querySelectorAll('#quick button[data-q]'),function(b){b.className='';}); load();};
 $('dept').onchange=function(){ render(); };
 $('store').onchange=function(){ try{history.replaceState(null,'','?store='+encodeURIComponent($('store').value));}catch(e){} render(); };
 
@@ -124,13 +139,18 @@ function load(){
 function days(){ var out=[], d=pd($('from').value), t=pd($('to').value); while(d<=t){ out.push(iso(d)); d.setDate(d.getDate()+1);} return out; }
 function render(){
   var st=$('store').value, dp=$('dept').value, rows=ROWS.filter(function(r){return (!st||r.store===st)&&(!dp||r.dept===dp);}), ds=days();
-  $('msg').textContent=(st||'全店舗')+'・'+(dp||'全部門')+'　'+md($('from').value)+'〜'+md($('to').value)+'（'+ds.length+'日間）'+(rows.length?'':'　この期間のデータはありません');
-  var tot=0,qty=0,disc=0,man=0; rows.forEach(function(r){tot+=r.amount;qty+=r.qty;if(r.disc)disc+=r.amount;if(r.manual)man+=r.amount;});
+  $('msg').textContent=(st||'全店舗')+'・'+(dp||'全部門')+'　'+(ds.length===1?md(ds[0])+'（1日）':md($('from').value)+'〜'+md($('to').value)+'（'+ds.length+'日間）')+(rows.length?'':'　この期間のデータはありません');
+  var tot=0,qty=0,man=0; rows.forEach(function(r){tot+=r.amount;qty+=r.qty;if(r.manual)man+=r.amount;});
   var inDays={}; rows.forEach(function(r){inDays[r.date]=1;}); var nIn=Object.keys(inDays).length;
-  $('tiles').innerHTML=tile('廃棄金額の合計',yen(tot),qty+'個')+
-    tile('1日あたり',yen(nIn?tot/nIn:0),'入力のあった '+nIn+' 日で平均')+
-    tile('値引き品の廃棄',yen(disc),tot?('合計の '+Math.round(disc/tot*100)+'%'):'—')+
+  var one=ds.length===1, sIn={}; rows.forEach(function(r){sIn[r.store]=1;});
+  var nS=Object.keys(sIn).length, allS=st?1:STORES.length;
+  $('tiles').innerHTML=tile(one?md(ds[0])+' の廃棄金額':'廃棄金額の合計',yen(tot),qty+'個')+
+    (one?tile('入力済みの店舗',nS+' / '+allS,st?(nS?'入力あり':'まだ入力がありません'):(allS-nS)+' 店舗がまだ未入力')
+        :tile('1日あたり',yen(nIn?tot/nIn:0),'入力のあった '+nIn+' 日で平均'))+
     tile('手入力の割合',tot?Math.round(man/tot*100)+'%':'—','バーコードで読めなかった分');
+  // 1日だけのときは、日別・曜日別のグラフは出さない
+  $('dayCard').style.display=one?'none':''; $('dowCard').style.display=one?'none':'';
+  $('storeCard').parentNode.style.gridTemplateColumns=one?'1fr':'';   // 1日のときは店舗別を横いっぱいに
   // 日別
   var byDay={}; ds.forEach(function(d){byDay[d]=0;}); rows.forEach(function(r){ if(byDay.hasOwnProperty(r.date)) byDay[r.date]+=r.amount; });
   var dayData=ds.map(function(d){return {label:md(d).replace(/（.）/,''),value:byDay[d],tip:md(d)+'<br><b>'+yen(byDay[d])+'</b>'};});
@@ -139,10 +159,11 @@ function render(){
   $('tDay').innerHTML=table(['日付','廃棄金額'],ds.map(function(d){return [md(d),yen(byDay[d])];}));
   // 店舗別
   $('storeCard').style.display=st?'none':'';
+  $('storeD').textContent=one?md(ds[0])+' の店舗ごとの廃棄金額（EaMusに入力する金額）':'期間合計・1日平均';
   if(!st){
     var bs={}; STORES.forEach(function(s){bs[s]={a:0,d:{}};}); rows.forEach(function(r){ if(!bs[r.store]) bs[r.store]={a:0,d:{}}; bs[r.store].a+=r.amount; bs[r.store].d[r.date]=1; });
     var sd=Object.keys(bs).map(function(s){var n=Object.keys(bs[s].d).length;return {label:s,value:bs[s].a,avg:n?bs[s].a/n:0,n:n};}).sort(function(a,b){return b.value-a.value;});
-    hbars($('cStore'),sd.map(function(x){return {label:x.label,value:x.value,text:yen(x.value),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b><br>1日平均 '+yen(x.avg)+'（入力 '+x.n+'日）'};}));
+    hbars($('cStore'),sd.map(function(x){return {label:x.label,value:x.value,text:(one&&!x.n)?'未入力':yen(x.value),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b><br>1日平均 '+yen(x.avg)+'（入力 '+x.n+'日）'};}));
     $('tStore').innerHTML=table(['店舗','廃棄金額','入力日数','1日平均'],sd.map(function(x){return [esc(x.label),yen(x.value),x.n,yen(x.avg)];}));
   }
   // 部門別
@@ -163,12 +184,12 @@ function render(){
   var bi={}; rows.forEach(function(r){ var k=r.no; if(!bi[k]) bi[k]={no:r.no,name:r.name,a:0,q:0,d:{},disc:0,s:{}}; var x=bi[k]; x.a+=r.amount;x.q+=r.qty;x.d[r.date]=1;x.s[r.store]=1; if(r.disc)x.disc+=r.qty; x.dept=r.dept; });
   ITEMS=Object.keys(bi).map(function(k){var x=bi[k];return {no:x.no,name:x.name,dept:x.dept,a:x.a,q:x.q,n:Object.keys(x.d).length,disc:x.disc,ns:Object.keys(x.s).length,avg:x.q?x.a/x.q:0};});
   var top=ITEMS.slice().sort(function(a,b){return b.a-a.a;}).slice(0,15);
-  hbars($('cItem'),top.map(function(x){return {label:x.name,value:x.a,text:yen(x.a),tip:esc(x.no)+'　'+esc(x.name)+'<br><b>'+yen(x.a)+'</b>　'+x.q+'個<br>廃棄のあった日 '+x.n+'日'+(x.disc?'　うち値引き品 '+x.disc+'個':'')};}));
+  hbars($('cItem'),top.map(function(x){return {label:x.name,value:x.a,text:yen(x.a),tip:esc(x.no)+'　'+esc(x.name)+'<br><b>'+yen(x.a)+'</b>　'+x.q+'個<br>廃棄のあった日 '+x.n+'日'};}));
   itemTable();
 }
 var ITEMS=[], SORT={k:'a',d:-1};
 function itemTable(){
-  var cols=[['no','ラベル番号','l'],['name','商品名','l'],['dept','部門','l'],['a','廃棄金額'],['q','個数'],['avg','1個平均'],['n','廃棄日数'],['disc','うち値引き品']];
+  var cols=[['no','ラベル番号','l'],['name','商品名','l'],['dept','部門','l'],['a','廃棄金額'],['q','個数'],['avg','1個平均'],['n','廃棄日数']];
   if(!$('store').value) cols.push(['ns','店舗数']);
   var list=ITEMS.slice().sort(function(a,b){var x=a[SORT.k],y=b[SORT.k];return (x>y?1:x<y?-1:0)*SORT.d;});
   var h='<table><tr>'+cols.map(function(c){return '<th class="'+(c[2]||'')+'" data-k="'+c[0]+'">'+c[1]+(SORT.k===c[0]?(SORT.d<0?' ▼':' ▲'):'')+'</th>';}).join('')+'</tr>'+
@@ -229,5 +250,5 @@ $('csv').onclick=function(){
   var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'}), a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download='廃棄明細_'+(st||'全店舗')+'_'+(dp||'全部門')+'_'+$('from').value+'_'+$('to').value+'.csv'; a.click();
 };
-setQuick('7');
+setQuick('y');   // 開いたときは昨日1日分
 </script></body></html>
