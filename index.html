@@ -14,9 +14,9 @@
   .day b{font-size:20px}
   .big{width:100%;font-size:22px;padding:16px;border:0;border-radius:12px;background:#1a73e8;color:#fff;margin-bottom:10px}
   .sub{font-size:16px;padding:10px 14px;border-radius:10px;border:2px solid #1a73e8;background:#fff;color:#1a73e8}
-  #camwrap{display:none;position:relative;background:#000;border-radius:12px;overflow:hidden;margin-bottom:8px}
+  #camwrap{display:none;position:sticky;top:0;z-index:8;background:#000;border-radius:12px;overflow:hidden;margin-bottom:8px}
   #cam{width:100%;display:block;height:42vh;object-fit:cover;transform-origin:center center}
-  #guide{position:absolute;left:5%;width:90%;top:41.5%;height:17%;border:3px solid #34a853;border-radius:6px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+  #guide{position:absolute;left:20%;width:60%;top:37.25%;height:25.5%;border:3px solid #34a853;border-radius:6px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
   #guide:after{content:'';position:absolute;left:4%;right:4%;top:50%;border-top:2px solid #ea4335}
   .zb{font-size:17px;padding:8px 14px;border-radius:8px;border:0;background:rgba(255,255,255,.85)}
   .zb.on{background:#fbbc04;font-weight:bold}
@@ -215,10 +215,12 @@ function add(code, format, force){
   var no=MAP[p.code6];
   if(MODE==='label'){ beep(); if(!no){ PAUSED=true; askNew(p); } else labelDone(no,p,false); return; }
   if(!no){ beep(); PAUSED=true; askNew(p); return; }
+  // 同じ商品・同じ金額がすでに一覧にあるときだけ確認する（計量品で金額が違えばそのまま追加）
   var dup=findItem(no,p.price);
   if(dup){ beep(700); askDup(no,p,dup); return; }
   beep(); addItem(no,p);
 }
+function findNo(no){ for(var i=ITEMS.length-1;i>=0;i--){ if(ITEMS[i].no===no) return ITEMS[i]; } return null; }
 function findItem(no,price){ for(var i=0;i<ITEMS.length;i++){ if(ITEMS[i].no===no && ITEMS[i].price===price) return ITEMS[i]; } return null; }
 function addItem(no, p, how){
   var m=MASTER[no], name=m?m[0]:'★マスタにない番号（'+no+'）';
@@ -234,8 +236,10 @@ function addItem(no, p, how){
 // 同じ商品をもう一度読んだとき：ボタンで決めてもらう
 function askDup(no,p,item){
   PAUSED=true;
-  ask('<div style="font-size:18px">同じ商品をもう一度読みました</div><div class="nm">'+esc(item.name)+'</div>'+yen(p.price)+'　今 <b>'+item.qty+'個</b>',
-    '追加しない', (item.qty+1)+'個目として追加',
+  var same=item.price===p.price, total=ITEMS.filter(function(x){return x.no===no;}).reduce(function(a,x){return a+x.qty;},0);
+  ask('<div style="font-size:18px">⚠ 同じ商品をもう一度読みました</div><div class="nm">'+esc(item.name)+'</div>'+
+      (same?yen(p.price)+'　今 <b>'+item.qty+'個</b>':'今回 '+yen(p.price)+'（金額違い）　この商品は今 <b>'+total+'個</b>'),
+    '追加しない', (same?(item.qty+1)+'個目として追加':'別の1個として追加'),
     function(){ toast('追加しませんでした'); },
     function(){ addItem(no,p); });
 }
@@ -294,7 +298,11 @@ $('newNo').oninput=function(){ var v=this.value.replace(/\D/g,''); var m=MASTER[
 $('newCancel').onclick=function(){ $('mNew').style.display='none'; NEWP=null; PAUSED=false; msg('やめました'); };
 $('newOk').onclick=function(){
   var no=$('newNo').value.replace(/\D/g,''); if(!no){ $('newNo').focus(); return; }
-  if(!MASTER[no] && !confirm('ラベル番号 '+no+' はマスタにありません。このまま登録しますか？')) return;
+  if(!MASTER[no] && $('newOk').getAttribute('data-warned')!==no){
+    $('newName').innerHTML='<span style="color:#d93025">マスタにない番号です。<br>番号が正しければ、もう一度「登録して追加」を押してください</span>';
+    $('newOk').setAttribute('data-warned',no); return;
+  }
+  $('newOk').removeAttribute('data-warned');
   MAP[NEWP.code6]=no;
   var np=NEWP;
   apiPost({action:'map', code:np.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()})
@@ -319,17 +327,20 @@ $('mOk').onclick=function(){
 // ---------- 一覧 ----------
 function render(){
   var h='', tot=0, n=0;
-  ITEMS.forEach(function(x,i){
+  for(var i=ITEMS.length-1;i>=0;i--){ var x=ITEMS[i];   // 新しく読んだ商品を上に
     var a=x.price*x.qty; tot+=a; n+=x.qty;
     h+='<div class="it'+(a>=BIG?' warn':'')+'"><div class="l"><div class="nm">'+esc(x.name)+'</div>'+
        '<div class="sm">'+esc(x.no)+'　'+yen(x.price)+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
        '<div class="q"><button onclick="chg('+i+',-1)">−</button><span>'+x.qty+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
        '<div class="amt">'+yen(a)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
-  });
+  }
   $('list').innerHTML=h; $('total').textContent=yen(tot); $('cnt').textContent=n; $('send').disabled=!ITEMS.length;
 }
 function chg(i,d){ ITEMS[i].qty+=d; if(ITEMS[i].qty<=0) ITEMS.splice(i,1); render(); }
-function delItem(i){ if(confirm(ITEMS[i].name+' を一覧から消しますか？')){ ITEMS.splice(i,1); render(); } }
+function delItem(i){
+  var x=ITEMS[i]; ITEMS.splice(i,1); render();
+  toast('削除しました：'+esc(x.name), '元に戻す', function(){ ITEMS.splice(Math.min(i,ITEMS.length),0,x); render(); toast('元に戻しました'); });
+}
 
 // ---------- 送信 ----------
 $('send').onclick=function(){
@@ -385,11 +396,14 @@ function showSent(j){
     '<table class="sent">'+j.items.map(function(x){
       return '<tr><td>'+esc(x.name)+'<br><span style="color:#5f6368;font-size:13px">'+esc(x.no)+'　'+esc(x.sent)+(x.disc?'　値引き品':'')+'</span></td>'+
         '<td>'+yen(x.price)+'×'+x.qty+'</td><td style="text-align:right"><b>'+yen(x.amount)+'</b></td>'+
-        '<td><button class="del" onclick="cancelSent(\''+esc(x.id)+'\',\''+esc(x.name).replace(/'/g,'')+'\')">取り消す</button></td></tr>';
+        '<td><button class="del" onclick="cancelSent(\''+esc(x.id)+'\',\''+esc(x.name).replace(/'/g,'')+'\',this)">取り消す</button></td></tr>';
     }).join('')+'</table>';
 }
-function cancelSent(id,name){
-  if(!confirm(name+' の送信を取り消しますか？')) return;
+var CANCEL_ARM='';
+function cancelSent(id,name,btn){
+  // 1回目は「本当に取り消す」に変わるだけ。2回目で取り消す
+  if(CANCEL_ARM!==id){ CANCEL_ARM=id; if(btn){ btn.textContent='本当に取り消す'; btn.style.background='#d93025'; btn.style.color='#fff'; } return; }
+  CANCEL_ARM='';
   apiPost({action:'delete', id:id, store:store()}).then(function(){ refreshDay(); $('showSent').onclick(); })
     .catch(function(e){ alert('取り消せませんでした（'+e.message+'）'); });
 }
@@ -523,7 +537,7 @@ function setZoom(z){
 }
 Array.prototype.forEach.call(document.querySelectorAll('.zb'),function(b){ b.onclick=function(){ setZoom(+b.getAttribute('data-z')); }; });
 var busy=false, CV=document.createElement('canvas');
-var GUIDE={x:0.05, y:0.415, w:0.90, h:0.17};
+var GUIDE={x:0.20, y:0.3725, w:0.60, h:0.255};
 // 画面に映っている緑の枠の範囲が、カメラ映像のどこにあたるかを計算して切り出す
 function cropGuide(v){
   var W=v.videoWidth, H=v.videoHeight, cw=v.clientWidth, ch=v.clientHeight;
@@ -562,10 +576,12 @@ $('live').onclick=function(){
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false}).then(function(s){
     stream=s; var v=$('cam'); v.srcObject=s; v.play(); $('camwrap').style.display='block'; $('live').style.display='none';
     msg('ラベルを次々に枠に入れてください。読めるとピッと鳴って追加されます（同じ商品のときだけ確認が出ます）');
-    timer=setInterval(function(){ scanVideo(v); }, 350); setZoom(ZOOM);
+    timer=setInterval(function(){ if(v.paused||v.ended){ v.play().catch(function(){}); } scanVideo(v); }, 350); setZoom(ZOOM);
   }).catch(function(e){ msg('カメラを使えませんでした。「写真で読む」を使ってください（'+(e&&e.name||'')+'）'); });
 };
 $('stop').onclick=stopCam;
+function wake(){ var v=$('cam'); if(stream&&v&&v.paused) v.play().catch(function(){}); }
+document.addEventListener('visibilitychange',wake); window.addEventListener('focus',wake); window.addEventListener('pageshow',wake);
 function stopCam(){ $('pause').style.display='none'; PAUSED=false; if(timer){clearInterval(timer);timer=null;} if(stream){stream.getTracks().forEach(function(t){t.stop();}); stream=null;} $('camwrap').style.display='none'; $('live').style.display='block'; msg(''); }
 $('photo').onchange=function(ev){
   var f=ev.target.files&&ev.target.files[0]; if(!f) return;
