@@ -221,21 +221,37 @@ function start(){
 function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
 function discount(code){
   var d=String(code).replace(/\D/g,'');
-  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^(0[24]|63)/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
-  return '';
+  for(var i=0;i+20<=d.length;i++){
+    var s=d.substr(i,20);
+    // AO・mac：09 ＋ ラベル13桁 ＋ 値引き情報5桁
+    if(s.slice(0,2)==='09' && /^(0[24]|63)/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return {label:s.slice(2,15), info:s.slice(15)};
+    // 杏林堂（KD）：ラベル13桁 ＋ 100 ＋ 値引き率3桁 ＋ 検算1桁（全体の最後の1桁がチェック）
+    if(s.slice(0,2)==='63' && ean13ok(s.slice(0,13)) && mod10ok(s)) return {label:s.slice(0,13), info:(+s.slice(16,19))+'%引'};
+  }
+  return null;
 }
-// ラベル：04 + 商品コード6桁 + 本体価格4桁 + 検算1桁 ／ 値引きシール：09 + ラベル13桁 + 値引き情報5桁
+function mod10ok(s){ var t=0; for(var i=s.length-2,k=0;i>=0;i--,k++) t+=(+s[i])*(k%2===0?3:1); return (10-t%10)%10===+s[s.length-1]; }
+// 税込 → 本体（税率8％、切り上げ）
+function honTai(tax){ return Math.floor((tax*100+107)/108); }
+// ラベルのバーコードを読み解く
+//  AO：04 ＋ 商品コード6桁 ＋ 本体価格4桁 ＋ 検算1桁
+//  mac：02 ＋ 商品コード6桁 ＋ 本体価格4桁 ＋ 検算1桁
+//  杏林堂（KD）：63 ＋ 商品コード6桁 ＋ 税込価格4桁 ＋ 検算1桁
+function label13(c){
+  var tax=c.slice(0,2)==='63';
+  var v=+c.slice(8,12);
+  return {label:c, code6:c.slice(2,8), price:tax?honTai(v):v, tax:tax?v:0};
+}
 function parse(code){
   var c=String(code);
-  // サンドラッグ（SU）：21 ＋ 4 ＋ ラベル番号4桁 ＋ 税込価格5桁 ＋ 検算1桁（ラベル番号が直接入っているので対応表は不要）
+  // サンドラッグ（SU）・ダイレックス（DX）：21 ＋ 4 ＋ ラベル番号4桁 ＋ 税込価格5桁 ＋ 検算1桁（ラベル番号が直接入っているので対応表は不要）
   if(/^21\d{11}$/.test(c) && ean13ok(c)){
     var tax=+c.slice(7,12);
-    return {label:c, code6:'', no:String(+c.slice(3,7)), price:Math.floor((tax*100+107)/108), tax:tax, disc:''};   // 本体＝税込÷1.08（切り上げ）
+    return {label:c, code6:'', no:String(+c.slice(3,7)), price:honTai(tax), tax:tax, disc:''};
   }
-  if(/^\d{13}$/.test(c) && ean13ok(c) && /^(0[24]|63)/.test(c))   // 04：AO／02：mac／63：杏林堂（KD）
-    return {label:c, code6:c.slice(2,8), price:+c.slice(8,12), disc:''};
+  if(/^\d{13}$/.test(c) && ean13ok(c) && /^(0[24]|63)/.test(c)){ var r=label13(c); r.disc=''; return r; }
   var s=discount(c);
-  if(s){ var l=s.slice(2,15); return {label:l, code6:l.slice(2,8), price:+l.slice(8,12), disc:'値引き '+s.slice(15)}; }
+  if(s){ var r2=label13(s.label); r2.disc='値引き '+s.info; return r2; }
   return null;
 }
 
