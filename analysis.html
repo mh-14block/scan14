@@ -89,6 +89,9 @@
 <div class="tip" id="tip"></div>
 </div>
 <script>
+// 商品のまとめ方：ラベル番号ごと。定番食材・その他は名前ごと
+function ikey(r){ return /^\d+$/.test(String(r.no)) ? String(r.no) : r.no+'|'+r.name; }
+
 var API='https://script.google.com/macros/s/AKfycbyZLB9zH5BuFeZtRUPJo5b0xXImwES-5LF1VJx6_Xh22LNZ6vryl5NktzxdRTdz2yQPNA/exec';
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
@@ -219,7 +222,7 @@ function render(){
   bars($('cDow'),order.map(function(w){var v=dowN[w]?dowA[w]/dowN[w]:0;return {label:DOW[w],value:v,tip:DOW[w]+'曜日（'+dowN[w]+'日）<br><b>'+yen(v)+'</b>'};}),{h:200,every:1});
   $('tDow').innerHTML=table(['曜日','日数','1日平均'],order.map(function(w){return [DOW[w],dowN[w],yen(dowN[w]?dowA[w]/dowN[w]:0)];}));
   // 商品別
-  var bi={}; rows.forEach(function(r){ var k=r.no; if(!bi[k]) bi[k]={no:r.no,name:r.name,a:0,q:0,d:{},disc:0,s:{}}; var x=bi[k]; x.a+=r.amount;x.q+=r.qty;x.d[r.date]=1;x.s[r.store]=1; if(r.disc)x.disc+=r.qty; x.dept=r.dept; });
+  var bi={}; rows.forEach(function(r){ var k=ikey(r); if(!bi[k]) bi[k]={no:r.no,name:r.name,a:0,q:0,d:{},disc:0,s:{}}; var x=bi[k]; x.a+=r.amount;x.q+=r.qty;x.d[r.date]=1;x.s[r.store]=1; if(r.disc)x.disc+=r.qty; x.dept=r.dept; });
   ITEMS=Object.keys(bi).map(function(k){var x=bi[k];return {no:x.no,name:x.name,dept:x.dept,a:x.a,q:x.q,n:Object.keys(x.d).length,disc:x.disc,ns:Object.keys(x.s).length,avg:x.q?x.a/x.q:0};});
   var top=ITEMS.slice().sort(function(a,b){return b.a-a.a;}).slice(0,15);
   hbars($('cItem'),top.map(function(x){return {label:x.name,value:x.a,text:yen(x.a),tip:esc(x.no)+'　'+esc(x.name)+'<br><b>'+yen(x.a)+'</b>　'+x.q+'個<br>廃棄のあった日 '+x.n+'日'};}));
@@ -234,7 +237,7 @@ function dowItemTable(){
   var order=[1,2,3,4,5,6,0], nDay=[0,0,0,0,0,0,0];
   DOWDS.forEach(function(d){ nDay[pd(d).getDay()]++; });
   var by={};
-  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(); if(!by[r.no]) by[r.no]={no:r.no,name:r.name,dept:r.dept,v:[0,0,0,0,0,0,0]}; by[r.no].v[w]+=DW.v==='q'?r.qty:r.amount; });
+  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(), k=ikey(r); if(!by[k]) by[k]={no:r.no,name:r.name,dept:r.dept,v:[0,0,0,0,0,0,0]}; by[k].v[w]+=DW.v==='q'?r.qty:r.amount; });
   var list=Object.keys(by).map(function(k){ var x=by[k]; if(DW.m==='m') x.v=x.v.map(function(v,w){return nDay[w]?v/nDay[w]:0;}); x.t=x.v.reduce(function(a,b){return a+b;},0); return x; })
     .sort(function(a,b){return b.t-a.t;});
   if(!list.length){ $('tDowItem').innerHTML='<div class="d">データがありません</div>'; return; }

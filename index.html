@@ -51,6 +51,14 @@
   .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:90vh;overflow:auto}
   .box h3{margin:0 0 10px;font-size:20px}
   .box .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+  .mtabs{display:flex;gap:6px;margin-bottom:12px}
+  .mtabs button{flex:1;font-size:17px;padding:12px 6px;border-radius:10px;border:2px solid #dadce0;background:#fff}
+  .mtabs button.on{border-color:#1a73e8;background:#e8f0fe;color:#1a73e8;font-weight:bold}
+  #stList{max-height:38vh;overflow:auto}
+  #stList .dp{font-size:14px;color:#5f6368;margin:6px 0 4px}
+  #stList .g{display:flex;flex-wrap:wrap;gap:6px}
+  #stList button{font-size:17px;padding:12px 14px;border-radius:10px;border:1px solid #bbb;background:#fff}
+  #stList button.on{border:2px solid #1a73e8;background:#e8f0fe;font-weight:bold}
   .box .btns button{font-size:18px;padding:12px 18px;border-radius:10px;border:0}
   .ok{background:#1a73e8;color:#fff}.cancel{background:#e8eaed;color:#202124}
   .result{background:#e6f4ea;border-radius:12px;padding:14px;margin:10px 0;display:none}
@@ -97,11 +105,22 @@
 
 <div class="modal" id="mManual"><div class="box">
   <h3>手入力で追加</h3>
-  <div class="row">ラベル番号 <input id="mNo" inputmode="numeric" style="width:140px"></div>
-  <div id="mName" style="font-size:18px;font-weight:bold;min-height:24px;margin-bottom:8px"></div>
-  <div class="row">本体価格（1個・税抜） <input id="mPrice" inputmode="numeric" style="width:120px"> 円</div>
-  <div class="row">個数 <input id="mQty" inputmode="numeric" value="1" style="width:80px"></div>
-  <div class="sm" style="color:#5f6368">値引き品も、ラベルの元の本体価格を入れてください。</div>
+  <div class="mtabs"><button data-k="label" class="on">ラベル番号</button><button data-k="staple">定番食材</button><button data-k="other">その他</button></div>
+  <div id="pLabel">
+    <div class="row">ラベル番号 <input id="mNo" inputmode="numeric" style="width:140px"></div>
+    <div id="mName" style="font-size:18px;font-weight:bold;min-height:24px;margin-bottom:8px"></div>
+  </div>
+  <div id="pStaple" style="display:none">
+    <div id="stList"></div>
+    <div id="stSel" style="font-size:18px;font-weight:bold;min-height:24px;margin:8px 0"></div>
+  </div>
+  <div id="pOther" style="display:none">
+    <div class="row">品名 <input id="oName" maxlength="40" placeholder="例：ブロッコリー" style="flex:1;min-width:180px;font-size:18px"></div>
+    <div class="sm" style="color:#5f6368;margin-bottom:6px">定番にない食材などは、ここに名前を入れてください。</div>
+  </div>
+  <div class="row"><span id="mPL">本体価格</span>（1<span id="mUnit">個</span>・税抜） <input id="mPrice" inputmode="numeric" style="width:120px"> 円</div>
+  <div class="row">個数 <input id="mQty" inputmode="numeric" value="1" style="width:80px"> <span id="mUnit2">個</span></div>
+  <div class="sm" id="mNote" style="color:#5f6368">値引き品も、ラベルの元の本体価格を入れてください。</div>
   <div class="btns"><button class="cancel" id="mCancel">やめる</button><button class="ok" id="mOk">追加</button></div>
 </div></div>
 
@@ -134,7 +153,7 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function yen(n){ return '¥'+Number(n||0).toLocaleString('ja-JP'); }
 function msg(t){ $('msg').textContent=t; }
 function beep(f){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=f||1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
-var MASTER={}, MAP={}, STORES=[], ITEMS=[], LASTADD=null;
+var MASTER={}, MAP={}, STORES=[], ITEMS=[], LASTADD=null, STAPLES=[];
 var reader=null, stream=null, detector=null, timer=null;
 var PAUSED=false, CAND='', CANDN=0;
 var MODE=new URLSearchParams(location.search).get('mode')||'';   // 'label' = ラベル登録
@@ -152,7 +171,7 @@ function label(s){ var p=s.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); retu
 (function(){ var d=new Date(); d.setDate(d.getDate()-1); $('date').value=iso(d); })();
 // URLで店舗が決まっていれば固定（店舗ごとのURL）。決まっていないときだけ選択欄を出す
 var FIXED=(new URLSearchParams(location.search).get('store')||'').trim();
-var STORES_DEFAULT=["AO上重原店", "AO明和店", "AO羽津店", "AO菰野店", "AO上川手店", "AO北方中央店", "AO竹鼻店", "AO関ケ原店", "AO大佐野店", "AO小瀬店", "AO岐阜県庁前店", "AO春日店", "AO高富店", "AO広見店", "AO新池店", "AO犬山上野店", "AO皐ケ丘店", "SU味美店", "AO中島中町店", "AO元浜店", "AO武豊店", "AO矢作店", "AO西尾桜町店", "KD根洗店","KDながいずみ中土狩店"];
+var STORES_DEFAULT=["AO上重原店", "AO明和店", "AO羽津店", "AO菰野店", "AO上川手店", "AO北方中央店", "AO竹鼻店", "AO関ケ原店", "AO大佐野店", "AO小瀬店", "AO岐阜県庁前店", "AO春日店", "AO高富店", "AO広見店", "AO新池店", "AO犬山上野店", "AO皐ケ丘店", "SU味美店", "AO中島中町店", "AO元浜店", "AO武豊店", "AO矢作店", "AO西尾桜町店", "KD根洗店","KDながいずみ中土狩店","DX加古川野口店"];
 function store(){ return MODE==='label' ? '登録用' : (FIXED || $('store').value); }
 function fillStores(list){
   if(FIXED||MODE==='label') return;
@@ -189,7 +208,7 @@ function start(){
   } else fillStores(STORES_DEFAULT);
   refreshDay();
   apiGet('action=init').then(function(j){
-    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT;
+    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT; STAPLES=j.staples||[];
     if(FIXED && STORES.indexOf(FIXED)<0) $('daybox').innerHTML='<b style="color:#d93025">店舗名「'+esc(FIXED)+'」が登録されていません。URLを確認してください</b>';
     fillStores(STORES);
   }).catch(function(e){
@@ -340,15 +359,54 @@ $('newOk').onclick=function(){
   if(MODE==='label') labelDone(no,p,true); else addItem(no,p);
 };
 
-// 手入力
-$('manual').onclick=function(){ $('mNo').value=''; $('mName').textContent=''; $('mPrice').value=''; $('mQty').value='1'; $('mManual').style.display='flex'; };
+// 手入力（ラベル番号／定番食材／その他）
+var MK='label', ST=null;
+function mTab(k){
+  MK=k; document.querySelectorAll('.mtabs button').forEach(function(b){ b.className=b.getAttribute('data-k')===k?'on':''; });
+  $('pLabel').style.display=k==='label'?'':'none'; $('pStaple').style.display=k==='staple'?'':'none'; $('pOther').style.display=k==='other'?'':'none';
+  $('mNote').style.display=k==='label'?'':'none';
+  $('mPL').textContent=k==='label'?'本体価格':'原価';
+  setUnit(k==='staple'&&ST?ST[2]:'個');
+  if(k==='staple') drawStaples();
+}
+function setUnit(u){ u=u||'個'; $('mUnit').textContent=u; $('mUnit2').textContent=u; }
+function drawStaples(){
+  if(!STAPLES.length){ $('stList').innerHTML='<div class="sm" style="color:#d93025">定番食材がまだ登録されていません。「その他」から入力してください。</div>'; return; }
+  var by={}, order=[];
+  STAPLES.forEach(function(x,i){ var d=x[1]||'その他'; if(!by[d]){by[d]=[];order.push(d);} by[d].push(i); });
+  $('stList').innerHTML=order.map(function(d){ return '<div class="dp">'+esc(d)+'</div><div class="g">'+
+    by[d].map(function(i){ return '<button data-i="'+i+'"'+(ST===STAPLES[i]?' class="on"':'')+'>'+esc(STAPLES[i][0])+'</button>'; }).join('')+'</div>'; }).join('');
+  $('stList').querySelectorAll('button').forEach(function(b){ b.onclick=function(){
+    ST=STAPLES[+b.getAttribute('data-i')]; $('stSel').textContent=ST[0];
+    $('mPrice').value=ST[3]?ST[3]:''; setUnit(ST[2]); drawStaples();
+    if(!ST[3]) $('mPrice').focus();
+  }; });
+}
+document.querySelectorAll('.mtabs button').forEach(function(b){ b.onclick=function(){ $('mPrice').value=''; mTab(b.getAttribute('data-k')); }; });
+$('manual').onclick=function(){
+  $('mNo').value=''; $('mName').textContent=''; $('mPrice').value=''; $('mQty').value='1';
+  $('oName').value=''; ST=null; $('stSel').textContent='';
+  mTab('label'); $('mManual').style.display='flex';
+};
 $('mNo').oninput=function(){ var v=this.value.replace(/\D/g,''), m=MASTER[v]; $('mName').textContent=v?(m?m[0]:'マスタにない番号です'):''; if(m&&m[1]&&!$('mPrice').value&&!/計量/.test(m[2]||'')) $('mPrice').value=m[1]; };
 $('mCancel').onclick=function(){ $('mManual').style.display='none'; };
 $('mOk').onclick=function(){
-  var no=$('mNo').value.replace(/\D/g,''), pr=+$('mPrice').value.replace(/\D/g,''), q=+$('mQty').value.replace(/\D/g,'');
-  if(!no||!pr||!q){ alert('ラベル番号・本体価格・個数を入れてください'); return; }
-  addItem(no,{price:pr,label:'',code6:'',disc:''},'manual');
-  var it=ITEMS[ITEMS.length-1]; if(it.no===no&&it.price===pr) it.qty+=q-1; render();
+  var pr=+$('mPrice').value.replace(/\D/g,''), q=+$('mQty').value.replace(/\D/g,'');
+  if(MK==='label'){
+    var no=$('mNo').value.replace(/\D/g,'');
+    if(!no||!pr||!q){ alert('ラベル番号・本体価格・個数を入れてください'); return; }
+    addItem(no,{price:pr,label:'',code6:'',disc:''},'manual');
+    var it=ITEMS[ITEMS.length-1]; if(it.no===no&&it.price===pr) it.qty+=q-1; render();
+  } else {
+    var nm = MK==='staple' ? (ST?ST[0]:'') : $('oName').value.trim();
+    if(!nm){ alert(MK==='staple'?'定番食材を選んでください':'品名を入れてください'); return; }
+    if(!pr||!q){ alert('原価と個数を入れてください'); return; }
+    var no2 = MK==='staple'?'定番':'その他', hit=null;
+    ITEMS.forEach(function(x){ if(x.no===no2&&x.name===nm&&x.price===pr) hit=x; });
+    if(hit) hit.qty+=q;
+    else ITEMS.push({no:no2, name:nm, price:pr, qty:q, code:'', code6:'', disc:'', how:'manual', kind:MK, unit:(MK==='staple'&&ST?ST[2]:'')});
+    render();
+  }
   $('mManual').style.display='none';
 };
 
@@ -358,7 +416,7 @@ function render(){
   for(var i=ITEMS.length-1;i>=0;i--){ var x=ITEMS[i];   // 新しく読んだ商品を上に
     var a=x.price*x.qty; tot+=a; n+=x.qty;
     h+='<div class="it'+(a>=BIG?' warn':'')+'"><div class="l"><div class="nm">'+esc(x.name)+'</div>'+
-       '<div class="sm">'+esc(x.no)+'　'+yen(x.price)+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
+       '<div class="sm">'+esc(x.no)+'　'+(x.kind?'原価 ':'')+yen(x.price)+(x.kind&&x.unit?'/'+esc(x.unit):'')+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
        '<div class="q"><button onclick="chg('+i+',-1)">−</button><span>'+x.qty+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
        '<div class="amt">'+yen(a)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
   }
@@ -385,7 +443,7 @@ $('send').onclick=function(){
 $('cCancel').onclick=function(){ $('mConfirm').style.display='none'; };
 $('cOk').onclick=function(){
   $('cOk').disabled=true; $('cOk').textContent='送信中…';
-  var items=ITEMS.map(function(x){ return {no:x.no,name:x.name,price:x.price,qty:x.qty,code:x.code,code6:x.code6,disc:x.disc,how:x.how,newMap:x.newMap}; });
+  var items=ITEMS.map(function(x){ return {no:x.no,name:x.name,price:x.price,qty:x.qty,code:x.code,code6:x.code6,disc:x.disc,how:x.how,newMap:x.newMap,kind:x.kind||''}; });
   apiPost({action:'submit', store:store(), date:$('date').value, items:items}).then(function(j){
     $('mConfirm').style.display='none'; $('cOk').disabled=false;
     ITEMS=[]; render(); showResult(j.day.total, j.sent); refreshDay();
