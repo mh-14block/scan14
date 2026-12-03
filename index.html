@@ -153,7 +153,7 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function yen(n){ return '¥'+Number(n||0).toLocaleString('ja-JP'); }
 function msg(t){ $('msg').textContent=t; }
 function beep(f){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=f||1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
-var MASTER={}, MAP={}, STORES=[], ITEMS=[], LASTADD=null, STAPLES=[];
+var MASTER={}, DEVM={}, STOREDEV={}, CURDEV='', MAP={}, STORES=[], ITEMS=[], LASTADD=null, STAPLES=[];
 var reader=null, stream=null, detector=null, timer=null;
 var PAUSED=false, CAND='', CANDN=0;
 var MODE=new URLSearchParams(location.search).get('mode')||'';   // 'label' = ラベル登録
@@ -208,7 +208,7 @@ function start(){
   } else fillStores(STORES_DEFAULT);
   refreshDay();
   apiGet('action=init').then(function(j){
-    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT; STAPLES=j.staples||[];
+    MASTER=j.master||{}; DEVM=j.devMaster||{}; STOREDEV=j.storeDev||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT; STAPLES=j.staples||[];
     if(FIXED && STORES.indexOf(FIXED)<0) $('daybox').innerHTML='<b style="color:#d93025">店舗名「'+esc(FIXED)+'」が登録されていません。URLを確認してください</b>';
     fillStores(STORES);
   }).catch(function(e){
@@ -242,6 +242,13 @@ function label13(c){
   var v=+c.slice(8,12);
   return {label:c, code6:c.slice(2,8), price:tax?honTai(v):v, tax:tax?v:0};
 }
+// 商品マスタを引く：そのディベロッパーの商品マスタ → 統一商品マスタ の順
+function devNow(){
+  if(MODE==='label') return CURDEV;               // ラベル登録：読んだラベルの形で決める
+  return STOREDEV[store()]||'';
+}
+function M(no){ var d=DEVM[devNow()]; return (d&&d[no])||MASTER[no]; }
+function devOfLabel(c){ c=String(c||''); return /^02/.test(c)?'mc':/^04/.test(c)?'AO':/^63/.test(c)?'KD':''; }
 function parse(code){
   var c=String(code);
   // サンドラッグ（SU）・ダイレックス（DX）：21 ＋ 4 ＋ ラベル番号4桁 ＋ 税込価格5桁 ＋ 検算1桁（ラベル番号が直接入っているので対応表は不要）
@@ -275,6 +282,7 @@ function add(code, format, force){
     if(++CANDN<2) return;
   }
   CAND=''; CANDN=0; HANDLED[key]=true; SEEN[key]=now;
+  CURDEV=devOfLabel(p.label);
   var no=p.no||MAP[p.code6];
   if(MODE==='label'){ beep(); if(!no){ PAUSED=true; askNew(p); } else labelDone(no,p,false); return; }
   if(!no){ beep(); PAUSED=true; askNew(p); return; }
@@ -286,7 +294,7 @@ function add(code, format, force){
 function findNo(no){ for(var i=ITEMS.length-1;i>=0;i--){ if(ITEMS[i].no===no) return ITEMS[i]; } return null; }
 function findItem(no,price){ for(var i=0;i<ITEMS.length;i++){ if(ITEMS[i].no===no && ITEMS[i].price===price) return ITEMS[i]; } return null; }
 function addItem(no, p, how){
-  var m=MASTER[no], name=m?m[0]:'★マスタにない番号（'+no+'）';
+  var m=M(no), name=m?m[0]:'★マスタにない番号（'+no+'）';
   var hit=findItem(no,p.price);   // 同じ商品・同じ金額なら個数を増やす
   if(hit){ hit.qty++; if(p.disc) hit.disc=p.disc; }
   else { hit={no:no, name:name, price:p.price, qty:1, code:p.label||'', code6:p.code6||'', disc:p.disc||'', how:how||'scan', newMap:!!p.newMap}; ITEMS.push(hit); }
@@ -325,7 +333,7 @@ function toast(html,btn,fn){
 
 // ---------- ラベル登録モード ----------
 function labelDone(no,p,isNew){
-  var m=MASTER[no], name=m?m[0]:'★マスタにない番号';
+  var m=M(no), name=m?m[0]:'★マスタにない番号';
   REG.unshift({no:no,name:name,code6:p.code6,isNew:isNew}); renderReg();
   LASTP=p;
   toast((isNew?'✓ 登録しました　':'登録済み　')+esc(no)+'　'+esc(name), '番号を直す', function(){
@@ -357,18 +365,18 @@ function askNew(p){
   NEWP=p; $('newNo').value=''; $('newName').textContent=''; $('newInfo').textContent='本体価格 '+yen(p.price)+(p.disc?'（値引き品）':'');
   $('mNew').style.display='flex'; setTimeout(function(){ $('newNo').focus(); },100);
 }
-$('newNo').oninput=function(){ var v=this.value.replace(/\D/g,''); var m=MASTER[v]; $('newName').textContent=v?(m?m[0]:'マスタにない番号です'):''; };
+$('newNo').oninput=function(){ var v=this.value.replace(/\D/g,''); var m=M(v); $('newName').textContent=v?(m?m[0]:'マスタにない番号です'):''; };
 $('newCancel').onclick=function(){ $('mNew').style.display='none'; NEWP=null; PAUSED=false; msg('やめました'); };
 $('newOk').onclick=function(){
   var no=$('newNo').value.replace(/\D/g,''); if(!no){ $('newNo').focus(); return; }
-  if(!MASTER[no] && $('newOk').getAttribute('data-warned')!==no){
+  if(!M(no) && $('newOk').getAttribute('data-warned')!==no){
     $('newName').innerHTML='<span style="color:#d93025">マスタにない番号です。<br>番号が正しければ、もう一度「登録して追加」を押してください</span>';
     $('newOk').setAttribute('data-warned',no); return;
   }
   $('newOk').removeAttribute('data-warned');
   MAP[NEWP.code6]=no;
   var np=NEWP;
-  apiPost({action:'map', code:np.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()})
+  apiPost({action:'map', code:np.code6, no:no, name:M(no)?M(no)[0]:'', store:store(), dev:devNow()})
     .catch(function(e){ np.newMap=true; if(MODE==='label'){ delete MAP[np.code6]; alert('登録できませんでした。通信を確認して、もう一度読んでください（'+e.message+'）'); REG.shift(); renderReg(); } });
   $('mNew').style.display='none'; var p=NEWP; NEWP=null;
   PAUSED=false;
@@ -404,7 +412,7 @@ $('manual').onclick=function(){
   $('oName').value=''; ST=null; $('stSel').textContent='';
   mTab('label'); $('mManual').style.display='flex';
 };
-$('mNo').oninput=function(){ var v=this.value.replace(/\D/g,''), m=MASTER[v]; $('mName').textContent=v?(m?m[0]:'マスタにない番号です'):''; if(m&&m[1]&&!$('mPrice').value&&!/計量/.test(m[2]||'')) $('mPrice').value=m[1]; };
+$('mNo').oninput=function(){ var v=this.value.replace(/\D/g,''), m=M(v); $('mName').textContent=v?(m?m[0]:'マスタにない番号です'):''; if(m&&m[1]&&!$('mPrice').value&&!/計量/.test(m[2]||'')) $('mPrice').value=m[1]; };
 $('mCancel').onclick=function(){ $('mManual').style.display='none'; };
 $('mOk').onclick=function(){
   var pr=+$('mPrice').value.replace(/\D/g,''), q=+$('mQty').value.replace(/\D/g,'');
