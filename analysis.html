@@ -65,21 +65,21 @@
 <div class="msg" id="msg">読み込み中…</div>
 <div class="grid" id="tiles"></div>
 
-<div class="card" id="dayCard"><h2>日別の廃棄金額</h2><div class="d" id="dayD"></div><div class="chart" id="cDay"></div>
+<div class="card" id="dayCard"><h2>日別の廃棄金額・個数</h2><div class="d" id="dayD"></div><div class="chart" id="cDay"></div>
   <details><summary>表で見る</summary><div id="tDay"></div></details></div>
 
 <div class="two">
-  <div class="card" id="storeCard"><h2>店舗別の廃棄金額</h2><div class="d" id="storeD">期間合計・1日平均</div><div class="chart" id="cStore"></div>
+  <div class="card" id="storeCard"><h2>店舗別の廃棄金額・個数</h2><div class="d" id="storeD">期間合計・1日平均</div><div class="chart" id="cStore"></div>
     <details><summary>表で見る</summary><div id="tStore"></div></details></div>
-  <div class="card" id="dowCard"><h2>曜日別の廃棄金額（1日平均）</h2><div class="d">その曜日が期間内にあった日数で割った平均</div><div class="chart" id="cDow"></div>
+  <div class="card" id="dowCard"><h2>曜日別の廃棄金額・個数（1日平均）</h2><div class="d">その曜日が期間内にあった日数で割った平均</div><div class="chart" id="cDow"></div>
     <details><summary>表で見る</summary><div id="tDow"></div></details></div>
 </div>
 
-<div class="card" id="grpCard"><h2>エリア・グループ別の廃棄金額</h2><div class="d" id="grpD"></div><div class="chart" id="cGrp"></div>
+<div class="card" id="grpCard"><h2>エリア・グループ別の廃棄金額・個数</h2><div class="d" id="grpD"></div><div class="chart" id="cGrp"></div>
   <details><summary>表で見る</summary><div id="tGrp"></div></details></div>
-<div class="card" id="deptCard"><h2>部門別の廃棄金額</h2><div class="d">期間合計（部門は統一商品マスタのB列）</div><div class="chart" id="cDept"></div>
+<div class="card" id="deptCard"><h2>部門別の廃棄金額・個数</h2><div class="d">期間合計（部門は統一商品マスタのB列）</div><div class="chart" id="cDept"></div>
   <details><summary>表で見る</summary><div id="tDept"></div></details></div>
-<div class="card"><h2>商品別の廃棄金額（上位15）</h2><div class="d">ラベル番号ごとの合計</div><div class="chart" id="cItem"></div></div>
+<div class="card"><h2>商品別の廃棄金額・個数（上位15）</h2><div class="d">ラベル番号ごとの合計</div><div class="chart" id="cItem"></div></div>
 <div class="card"><h2>商品別の一覧</h2><div class="d">見出しを押すと並べ替え</div><div id="tItem"></div></div>
 <div class="card" id="dowItemCard"><h2>曜日別の廃棄一覧（商品×曜日）</h2>
   <div class="d">どの商品が何曜日に多く廃棄されているか。色が濃いほど多い。期間は「今月」「先月」など長めがおすすめ</div>
@@ -89,13 +89,11 @@
 <div class="tip" id="tip"></div>
 </div>
 <script>
-// 商品のまとめ方：ラベル番号ごと。定番食材・その他は名前ごと
-function ikey(r){ return /^\d+$/.test(String(r.no)) ? String(r.no) : r.no+'|'+r.name; }
-
 var API='https://script.google.com/macros/s/AKfycbyZLB9zH5BuFeZtRUPJo5b0xXImwES-5LF1VJx6_Xh22LNZ6vryl5NktzxdRTdz2yQPNA/exec';
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
 function yen(n){return '¥'+Math.round(n||0).toLocaleString('ja-JP');}
+function qtxt(q){return q?'・'+num(q)+'個':'';}   // 個数（食材など個数0のときは出さない）
 function num(n){return Math.round(n||0).toLocaleString('ja-JP');}
 function pad(n){return (n<10?'0':'')+n;}
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
@@ -182,50 +180,50 @@ function render(){
   $('dayCard').style.display=one?'none':''; $('dowCard').style.display=one?'none':'';
   $('storeCard').parentNode.style.gridTemplateColumns=one?'1fr':'';   // 1日のときは店舗別を横いっぱいに
   // 日別
-  var byDay={}; ds.forEach(function(d){byDay[d]=0;}); rows.forEach(function(r){ if(byDay.hasOwnProperty(r.date)) byDay[r.date]+=r.amount; });
-  var dayData=ds.map(function(d){return {label:md(d).replace(/（.）/,''),value:byDay[d],tip:md(d)+'<br><b>'+yen(byDay[d])+'</b>'};});
+  var byDay={}, byDayQ={}; ds.forEach(function(d){byDay[d]=0;byDayQ[d]=0;}); rows.forEach(function(r){ if(byDay.hasOwnProperty(r.date)){ byDay[r.date]+=r.amount; byDayQ[r.date]+=r.qty; } });
+  var dayData=ds.map(function(d){return {label:md(d).replace(/（.）/,''),value:byDay[d],tip:md(d)+'<br><b>'+yen(byDay[d])+'</b>　'+num(byDayQ[d])+'個'};});
   $('dayD').textContent=st?st+' の日ごとの合計':'全店舗の日ごとの合計（店舗を選ぶと1店舗分）';
   bars($('cDay'),dayData,{h:220,every:Math.ceil(ds.length/14)});
-  $('tDay').innerHTML=table(['日付','廃棄金額'],ds.map(function(d){return [md(d),yen(byDay[d])];}));
+  $('tDay').innerHTML=table(['日付','廃棄金額','個数'],ds.map(function(d){return [md(d),yen(byDay[d]),num(byDayQ[d])];}));
   // 店舗別
   $('storeCard').style.display=st?'none':'';
   $('storeD').textContent=one?md(ds[0])+' の店舗ごとの廃棄金額（EaMusに入力する金額）':'期間合計・1日平均';
   if(!st){
-    var bs={}; STORES.forEach(function(s){bs[s]={a:0,d:{}};}); rows.forEach(function(r){ if(!bs[r.store]) bs[r.store]={a:0,d:{}}; bs[r.store].a+=r.amount; bs[r.store].d[r.date]=1; });
-    var sd=Object.keys(bs).map(function(s){var n=Object.keys(bs[s].d).length;return {label:s,value:bs[s].a,avg:n?bs[s].a/n:0,n:n};}).sort(function(a,b){return b.value-a.value;});
-    hbars($('cStore'),sd.map(function(x){return {label:x.label,value:x.value,text:(one&&!x.n)?'未入力':yen(x.value),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b><br>1日平均 '+yen(x.avg)+'（入力 '+x.n+'日）'};}));
-    $('tStore').innerHTML=table(['店舗','廃棄金額','入力日数','1日平均'],sd.map(function(x){return [esc(x.label),yen(x.value),x.n,yen(x.avg)];}));
+    var bs={}; STORES.forEach(function(s){bs[s]={a:0,q:0,d:{}};}); rows.forEach(function(r){ if(!bs[r.store]) bs[r.store]={a:0,q:0,d:{}}; bs[r.store].a+=r.amount; bs[r.store].q+=r.qty; bs[r.store].d[r.date]=1; });
+    var sd=Object.keys(bs).map(function(s){var n=Object.keys(bs[s].d).length;return {label:s,value:bs[s].a,q:bs[s].q,avg:n?bs[s].a/n:0,avgq:n?bs[s].q/n:0,n:n};}).sort(function(a,b){return b.value-a.value;});
+    hbars($('cStore'),sd.map(function(x){return {label:x.label,value:x.value,text:(one&&!x.n)?'未入力':yen(x.value)+qtxt(x.q),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b>　'+num(x.q)+'個<br>1日平均 '+yen(x.avg)+'・'+(Math.round(x.avgq*10)/10)+'個（入力 '+x.n+'日）'};}));
+    $('tStore').innerHTML=table(['店舗','廃棄金額','個数','入力日数','1日平均（金額）','1日平均（個数）'],sd.map(function(x){return [esc(x.label),yen(x.value),num(x.q),x.n,yen(x.avg),Math.round(x.avgq*10)/10];}));
   }
   // エリア・グループ別（店舗を選んでいない＆2グループ以上のとき）
-  var gs={}; STORES.forEach(function(n){ var f=info(n), k=(f.area||'')+' '+(f.group||''); if(!gs[k]) gs[k]={a:0,ns:0,inp:{}}; gs[k].ns++; });
-  rows.forEach(function(r){ var f=info(r.store), k=(f.area||'')+' '+(f.group||''); if(!gs[k]) gs[k]={a:0,ns:0,inp:{}}; gs[k].a+=r.amount; gs[k].inp[r.store]=1; });
+  var gs={}; STORES.forEach(function(n){ var f=info(n), k=(f.area||'')+' '+(f.group||''); if(!gs[k]) gs[k]={a:0,q:0,ns:0,inp:{}}; gs[k].ns++; });
+  rows.forEach(function(r){ var f=info(r.store), k=(f.area||'')+' '+(f.group||''); if(!gs[k]) gs[k]={a:0,q:0,ns:0,inp:{}}; gs[k].a+=r.amount; gs[k].q+=r.qty; gs[k].inp[r.store]=1; });
   var gk=Object.keys(gs);
   $('grpCard').style.display=(!st&&gk.length>1)?'':'none';
   if(!st&&gk.length>1){
-    var gd=gk.map(function(k){return {label:k.trim()||'（未設定）',value:gs[k].a,ns:gs[k].ns,ni:Object.keys(gs[k].inp).length};}).sort(function(a,b){return b.value-a.value;});
+    var gd=gk.map(function(k){return {label:k.trim()||'（未設定）',value:gs[k].a,q:gs[k].q,ns:gs[k].ns,ni:Object.keys(gs[k].inp).length};}).sort(function(a,b){return b.value-a.value;});
     $('grpD').textContent=one?md(ds[0])+' の合計（入力済み店舗数／店舗数）':'期間合計（1店舗あたりの金額も表で確認できます）';
-    hbars($('cGrp'),gd.map(function(x){return {label:x.label,value:x.value,text:yen(x.value)+(one?'（'+x.ni+'/'+x.ns+'店）':''),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b><br>'+x.ns+'店舗　1店舗あたり '+yen(x.ns?x.value/x.ns:0)};}));
-    $('tGrp').innerHTML=table(['エリア・グループ','廃棄金額','店舗数','入力のあった店舗','1店舗あたり'],gd.map(function(x){return [esc(x.label),yen(x.value),x.ns,x.ni,yen(x.ns?x.value/x.ns:0)];}));
+    hbars($('cGrp'),gd.map(function(x){return {label:x.label,value:x.value,text:yen(x.value)+qtxt(x.q)+(one?'（'+x.ni+'/'+x.ns+'店）':''),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b>　'+num(x.q)+'個<br>'+x.ns+'店舗　1店舗あたり '+yen(x.ns?x.value/x.ns:0)};}));
+    $('tGrp').innerHTML=table(['エリア・グループ','廃棄金額','個数','店舗数','入力のあった店舗','1店舗あたり'],gd.map(function(x){return [esc(x.label),yen(x.value),num(x.q),x.ns,x.ni,yen(x.ns?x.value/x.ns:0)];}));
   }
   // 部門別
   $('deptCard').style.display=dp?'none':'';
   if(!dp){
     var bd={}; rows.forEach(function(r){ if(!bd[r.dept]) bd[r.dept]={a:0,q:0}; bd[r.dept].a+=r.amount; bd[r.dept].q+=r.qty; });
     var dd=Object.keys(bd).map(function(k){return {label:k,value:bd[k].a,q:bd[k].q};}).sort(function(a,b){return b.value-a.value;});
-    hbars($('cDept'),dd.map(function(x){return {label:x.label,value:x.value,text:yen(x.value)+(tot?'（'+Math.round(x.value/tot*100)+'%）':''),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b>　'+x.q+'個'+(tot?'<br>合計の '+Math.round(x.value/tot*100)+'%':'')};}));
+    hbars($('cDept'),dd.map(function(x){return {label:x.label,value:x.value,text:yen(x.value)+qtxt(x.q)+(tot?'（'+Math.round(x.value/tot*100)+'%）':''),tip:esc(x.label)+'<br><b>'+yen(x.value)+'</b>　'+num(x.q)+'個'+(tot?'<br>合計の '+Math.round(x.value/tot*100)+'%':'')};}));
     $('tDept').innerHTML=table(['部門','廃棄金額','個数','割合'],dd.map(function(x){return [esc(x.label),yen(x.value),x.q,tot?Math.round(x.value/tot*100)+'%':'—'];}));
   }
   // 曜日別（1日平均）
-  var dowA=[0,0,0,0,0,0,0], dowN=[0,0,0,0,0,0,0];
-  ds.forEach(function(d){ var w=pd(d).getDay(); dowN[w]++; dowA[w]+=byDay[d]; });
+  var dowA=[0,0,0,0,0,0,0], dowQ=[0,0,0,0,0,0,0], dowN=[0,0,0,0,0,0,0];
+  ds.forEach(function(d){ var w=pd(d).getDay(); dowN[w]++; dowA[w]+=byDay[d]; dowQ[w]+=byDayQ[d]; });
   var order=[1,2,3,4,5,6,0];
-  bars($('cDow'),order.map(function(w){var v=dowN[w]?dowA[w]/dowN[w]:0;return {label:DOW[w],value:v,tip:DOW[w]+'曜日（'+dowN[w]+'日）<br><b>'+yen(v)+'</b>'};}),{h:200,every:1});
-  $('tDow').innerHTML=table(['曜日','日数','1日平均'],order.map(function(w){return [DOW[w],dowN[w],yen(dowN[w]?dowA[w]/dowN[w]:0)];}));
+  bars($('cDow'),order.map(function(w){var v=dowN[w]?dowA[w]/dowN[w]:0;return {label:DOW[w],value:v,tip:DOW[w]+'曜日（'+dowN[w]+'日）<br><b>'+yen(v)+'</b>　'+(dowN[w]?Math.round(dowQ[w]/dowN[w]*10)/10:0)+'個'};}),{h:200,every:1});
+  $('tDow').innerHTML=table(['曜日','日数','1日平均（金額）','1日平均（個数）'],order.map(function(w){return [DOW[w],dowN[w],yen(dowN[w]?dowA[w]/dowN[w]:0),dowN[w]?Math.round(dowQ[w]/dowN[w]*10)/10:0];}));
   // 商品別
-  var bi={}; rows.forEach(function(r){ var k=ikey(r); if(!bi[k]) bi[k]={no:r.no,name:r.name,a:0,q:0,d:{},disc:0,s:{}}; var x=bi[k]; x.a+=r.amount;x.q+=r.qty;x.d[r.date]=1;x.s[r.store]=1; if(r.disc)x.disc+=r.qty; x.dept=r.dept; });
+  var bi={}; rows.forEach(function(r){ var k=r.no; if(!bi[k]) bi[k]={no:r.no,name:r.name,a:0,q:0,d:{},disc:0,s:{}}; var x=bi[k]; x.a+=r.amount;x.q+=r.qty;x.d[r.date]=1;x.s[r.store]=1; if(r.disc)x.disc+=r.qty; x.dept=r.dept; });
   ITEMS=Object.keys(bi).map(function(k){var x=bi[k];return {no:x.no,name:x.name,dept:x.dept,a:x.a,q:x.q,n:Object.keys(x.d).length,disc:x.disc,ns:Object.keys(x.s).length,avg:x.q?x.a/x.q:0};});
   var top=ITEMS.slice().sort(function(a,b){return b.a-a.a;}).slice(0,15);
-  hbars($('cItem'),top.map(function(x){return {label:x.name,value:x.a,text:yen(x.a),tip:esc(x.no)+'　'+esc(x.name)+'<br><b>'+yen(x.a)+'</b>　'+x.q+'個<br>廃棄のあった日 '+x.n+'日'};}));
+  hbars($('cItem'),top.map(function(x){return {label:x.name,value:x.a,text:yen(x.a)+qtxt(x.q),tip:esc(x.no)+'　'+esc(x.name)+'<br><b>'+yen(x.a)+'</b>　'+x.q+'個<br>廃棄のあった日 '+x.n+'日'};}));
   itemTable();
   DOWROWS=rows; DOWDS=ds; dowItemTable();
 }
@@ -237,7 +235,7 @@ function dowItemTable(){
   var order=[1,2,3,4,5,6,0], nDay=[0,0,0,0,0,0,0];
   DOWDS.forEach(function(d){ nDay[pd(d).getDay()]++; });
   var by={};
-  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(), k=ikey(r); if(!by[k]) by[k]={no:r.no,name:r.name,dept:r.dept,v:[0,0,0,0,0,0,0]}; by[k].v[w]+=DW.v==='q'?r.qty:r.amount; });
+  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(); if(!by[r.no]) by[r.no]={no:r.no,name:r.name,dept:r.dept,v:[0,0,0,0,0,0,0]}; by[r.no].v[w]+=DW.v==='q'?r.qty:r.amount; });
   var list=Object.keys(by).map(function(k){ var x=by[k]; if(DW.m==='m') x.v=x.v.map(function(v,w){return nDay[w]?v/nDay[w]:0;}); x.t=x.v.reduce(function(a,b){return a+b;},0); return x; })
     .sort(function(a,b){return b.t-a.t;});
   if(!list.length){ $('tDowItem').innerHTML='<div class="d">データがありません</div>'; return; }
@@ -279,7 +277,7 @@ function bars(el,data,o){
 }
 function hbars(el,data){
   if(!data.length){ el.innerHTML='<div class="d">データがありません</div>'; return; }
-  var W=el.clientWidth||600, rowH=28, L=Math.min(260,W*0.45), R=86, H=data.length*rowH+4, iw=W-L-R;
+  var W=el.clientWidth||600, rowH=28, L=Math.min(260,W*0.45), R=150, H=data.length*rowH+4, iw=W-L-R;
   var max=Math.max.apply(null,data.map(function(d){return d.value;}))||1, s='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'">';
   data.forEach(function(d,i){
     var y=i*rowH+4, h=rowH-10, w=d.value/max*iw, r=Math.min(4,h/2,w);
