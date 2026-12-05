@@ -73,7 +73,9 @@
   .it.food{border-left:6px solid #188038}
   .it.vik{border-left:6px solid #e37400}
   .sub.vik{border-color:#e37400;color:#e37400;font-weight:bold}
-  .vbtn{font-size:17px;padding:12px 10px;border-radius:10px;border:2px solid #e37400;background:#fff;color:#202124;text-align:left;line-height:1.3;position:relative}
+  .vgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}   /* 6品＝3列×2段で1画面に入る */
+  @media (max-width:520px){ .vgrid{grid-template-columns:repeat(2,1fr)} }
+  .vbtn{min-height:64px;font-size:17px;padding:12px 10px;border-radius:10px;border:2px solid #e37400;background:#fff;color:#202124;text-align:left;line-height:1.3;position:relative}
   .vbtn small{display:block;color:#5f6368;font-size:14px}
   .vbtn.sel{background:#fef7e0}
   .vbtn .x{position:absolute;right:-8px;top:-8px;width:30px;height:30px;border-radius:50%;border:0;background:#d93025;color:#fff;font-size:16px;display:none}
@@ -155,7 +157,7 @@
 <div class="modal" id="mVik"><div class="box" style="max-width:720px">
   <h3>バイキングの廃棄</h3>
   <div style="font-size:14px;color:#5f6368;margin-bottom:8px">商品を選んで、金額（1個の本体価格）と個数を確かめて「追加」を押してください。</div>
-  <div class="fgrid" id="vList"></div>
+  <div class="vgrid" id="vList"></div>
   <div id="vPick">
     <div style="font-size:20px;font-weight:bold" id="vName"></div>
     <div class="row" style="margin-top:6px">金額（1個・本体価格） <input id="vPrice" inputmode="numeric" style="width:120px"> 円</div>
@@ -165,7 +167,9 @@
   <div id="vDone" style="font-size:15px;color:#e37400;min-height:20px"></div>
   <details id="vReg" style="margin-top:8px;border-top:1px solid #eee;padding-top:8px">
     <summary style="font-size:16px;font-weight:bold;color:#e37400">＋ 商品を登録する（この店舗の商品・最初だけ）</summary>
-    <div class="row" style="margin-top:8px">商品名 <input id="vNewName" style="flex:1;min-width:180px" placeholder="例：唐揚げ（バイキング）"></div>
+    <div class="row" style="margin-top:8px">ラベル番号 <input id="vNewNo" inputmode="numeric" style="width:130px" placeholder="既存商品なら">
+      <span id="vNewHint" style="font-size:14px;color:#5f6368">番号を入れると商品名が出ます（ない商品は空欄で、商品名を入力）</span></div>
+    <div class="row">商品名 <input id="vNewName" style="flex:1;min-width:180px" placeholder="例：唐揚げ"></div>
     <div class="row">金額（1個・本体価格） <input id="vNewPrice" inputmode="numeric" style="width:120px"> 円
       <button class="vadd" id="vNewOk" style="font-size:17px;padding:10px 16px">登録</button></div>
     <div class="row"><button class="sub" id="vEdit" style="border-color:#d93025;color:#d93025">登録した商品を外す</button></div>
@@ -428,13 +432,13 @@ var VSEL=null, VQ=1;
 function vItems(){ return (VIK.items||{})[store()]||[]; }
 function vRender(){
   var L=vItems();
-  $('vList').innerHTML=L.length?L.map(function(x,i){ return '<button class="vbtn" data-i="'+i+'">'+esc(x[0])+'<small>'+yen(x[1])+'</small><span class="x" data-x="'+i+'">×</span></button>'; }).join('')
+  $('vList').innerHTML=L.length?L.map(function(x,i){ return '<button class="vbtn" data-i="'+i+'">'+esc(x[0])+'<small>'+(x[2]?esc(x[2])+'　':'')+yen(x[1])+'</small><span class="x" data-x="'+i+'">×</span></button>'; }).join('')
     :'<div style="color:#5f6368;grid-column:1/-1">まだ商品が登録されていません。下の「＋ 商品を登録する」から登録してください。</div>';
   if(!L.length) $('vReg').open=true;
 }
 $('vikBtn').onclick=function(){
   if(!store()){ alert('店舗を選んでください'); return; }
-  VSEL=null; $('vPick').style.display='none'; $('vDone').textContent=''; $('vList').className='fgrid'; vRender();
+  VSEL=null; $('vPick').style.display='none'; $('vDone').textContent=''; $('vList').className='vgrid'; vRender();
   $('mVik').style.display='flex';
 };
 $('vClose').onclick=function(){ $('mVik').style.display='none'; };
@@ -457,21 +461,33 @@ $('vAdd').onclick=function(){
   if(!VSEL) return;
   var pr=+String($('vPrice').value).replace(/\D/g,''); if(!pr){ alert('金額を入れてください'); return; }
   var hit=null; ITEMS.forEach(function(it){ if(it.how==='viking'&&it.vname===VSEL[0]&&it.price===pr) hit=it; });
-  if(hit) hit.qty+=VQ; else { hit={how:'viking', vname:VSEL[0], name:'バイキング：'+VSEL[0], no:'バイキング', price:pr, qty:VQ}; ITEMS.push(hit); }
+  if(hit) hit.qty+=VQ; else { hit={how:'viking', vname:VSEL[0], vno:VSEL[2]||'', name:'バイキング：'+VSEL[0], no:'バイキング', price:pr, qty:VQ}; ITEMS.push(hit); }
   render(); beep();
   $('vDone').textContent='✓ '+VSEL[0]+'　'+yen(pr)+' × '+VQ+'個 を追加しました（この商品 合計 '+hit.qty+'個）';
   $('vPick').style.display='none'; Array.prototype.forEach.call(document.querySelectorAll('.vbtn.sel'),function(e){ e.className='vbtn'; }); VSEL=null;
 };
+// ラベル番号を入れると、商品マスタから商品名（と定額品は本体価格）を入れる
+var VAUTO={name:'',price:''};
+$('vNewNo').oninput=function(){
+  var v=this.value.replace(/\D/g,''), m=MASTER[v];
+  if(!v){ $('vNewHint').textContent='番号を入れると商品名が出ます（ない商品は空欄で、商品名を入力）'; $('vNewHint').style.color='#5f6368'; return; }
+  if(!m){ $('vNewHint').textContent='マスタにない番号です（商品名を入力してください）'; $('vNewHint').style.color='#d93025'; return; }
+  $('vNewHint').textContent='✓ '+m[0]; $('vNewHint').style.color='#188038';
+  if(!$('vNewName').value.trim()||$('vNewName').value===VAUTO.name){ $('vNewName').value=m[0]; VAUTO.name=m[0]; }
+  var mp=(m[1]&&!/計量/.test(m[2]||''))?String(m[1]):'';
+  if(mp&&(!$('vNewPrice').value||$('vNewPrice').value===VAUTO.price)){ $('vNewPrice').value=mp; VAUTO.price=mp; }
+};
 $('vNewOk').onclick=function(){
-  var nm=$('vNewName').value.trim(), pr=+String($('vNewPrice').value).replace(/\D/g,'');
+  var nm=$('vNewName').value.trim(), pr=+String($('vNewPrice').value).replace(/\D/g,''), no=$('vNewNo').value.replace(/\D/g,'');
   if(!nm||!pr){ alert('商品名と金額を入れてください'); return; }
   $('vNewOk').disabled=true;
-  apiPost({action:'vikingAdd', store:store(), name:nm, price:pr}).then(function(j){
-    $('vNewOk').disabled=false; VIK.items[store()]=j.items; vRender(); $('vNewName').value=''; $('vNewPrice').value='';
+  apiPost({action:'vikingAdd', store:store(), name:nm, price:pr, no:no}).then(function(j){
+    $('vNewOk').disabled=false; VIK.items[store()]=j.items; vRender(); $('vNewName').value=''; $('vNewPrice').value=''; $('vNewNo').value=''; VAUTO={name:'',price:''};
+    $('vNewHint').textContent='番号を入れると商品名が出ます（ない商品は空欄で、商品名を入力）'; $('vNewHint').style.color='#5f6368';
     toast('登録しました：'+esc(nm)+'　'+yen(pr));
   }).catch(function(e){ $('vNewOk').disabled=false; alert('登録できませんでした（'+e.message+'）'); });
 };
-$('vEdit').onclick=function(){ var on=$('vList').className.indexOf('vedit')<0; $('vList').className='fgrid'+(on?' vedit':''); this.textContent=on?'外すのをやめる':'登録した商品を外す'; };
+$('vEdit').onclick=function(){ var on=$('vList').className.indexOf('vedit')<0; $('vList').className='vgrid'+(on?' vedit':''); this.textContent=on?'外すのをやめる':'登録した商品を外す'; };
 
 // ---------- 食材の廃棄 ----------
 // 量：1/3・1/2・2/3・1（1P＝仕入の1単位）。金額＝単価×量（四捨五入）
@@ -576,7 +592,7 @@ function render(){
     }
     var a=x.price*x.qty; tot+=a; n+=x.qty;
     h+='<div class="it'+(x.how==='viking'?' vik':'')+(a>=BIG?' warn':'')+'"><div class="l"><div class="nm">'+esc(x.name)+'</div>'+
-       '<div class="sm">'+(x.how==='viking'?'バイキング':esc(x.no))+'　'+yen(x.price)+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
+       '<div class="sm">'+(x.how==='viking'?'バイキング'+(x.vno?' '+esc(x.vno):''):esc(x.no))+'　'+yen(x.price)+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
        '<div class="q"><button onclick="chg('+i+',-1)">−</button><span>'+x.qty+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
        '<div class="amt">'+yen(a)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
   }
@@ -604,7 +620,7 @@ $('send').onclick=function(){
 $('cCancel').onclick=function(){ $('mConfirm').style.display='none'; };
 $('cOk').onclick=function(){
   $('cOk').disabled=true; $('cOk').textContent='送信中…';
-  var items=ITEMS.map(function(x){ return x.how==='viking'?{how:'viking',name:x.vname,price:x.price,qty:x.qty}
+  var items=ITEMS.map(function(x){ return x.how==='viking'?{how:'viking',name:x.vname,no:x.vno||'',price:x.price,qty:x.qty}
     :x.how==='food'?{how:'food',key:x.key,code:x.code,name:x.name,price:x.price,qty:x.qty,unit:x.unit}
     :{no:x.no,name:x.name,price:x.price,qty:x.qty,code:x.code,code6:x.code6,disc:x.disc,how:x.how,newMap:x.newMap}; });
   apiPost({action:'submit', store:store(), date:$('date').value, items:items}).then(function(j){
