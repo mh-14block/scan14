@@ -84,8 +84,8 @@
 <div class="card"><h2>商品別の一覧</h2><div class="d">見出しを押すと並べ替え</div><div id="tItem"></div></div>
 <div class="card" id="dowItemCard"><h2>曜日別の廃棄一覧（商品×曜日）</h2>
   <div class="d">どの商品が何曜日に多く廃棄されているか。色が濃いほど多い。期間は「今月」「先月」など長めがおすすめ</div>
-  <div class="seg" style="margin-bottom:8px"><button id="dwQ" class="on">個数</button><button id="dwA">金額</button>
-    <span style="margin-left:10px"></span><button id="dwT" class="on">合計</button><button id="dwM">1日平均</button></div>
+  <div class="seg" style="margin-bottom:8px"><button id="dwT" class="on">合計</button><button id="dwM">1日平均</button>
+    <span style="margin-left:10px;font-size:12px;color:var(--text-secondary)">上段＝個数、下段＝金額（色は金額の多さ）</span></div>
   <div id="tDowItem"></div></div>
 <div class="tip" id="tip"></div>
 </div>
@@ -230,25 +230,31 @@ function render(){
 }
 var ITEMS=[], SORT={k:'a',d:-1};
 // ---------- 曜日別の廃棄一覧（商品×曜日） ----------
-var DOWROWS=[], DOWDS=[], DW={v:'q',m:'t'};
+var DOWROWS=[], DOWDS=[], DW={m:'t'};
+// 個数と金額を同じマスに出す（上段＝個数、下段＝金額）。色の濃さは金額
 function dowItemTable(){
   var one=DOWDS.length===1; $('dowItemCard').style.display=one?'none':''; if(one) return;
   var order=[1,2,3,4,5,6,0], nDay=[0,0,0,0,0,0,0];
   DOWDS.forEach(function(d){ nDay[pd(d).getDay()]++; });
   var by={};
-  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(); if(!by[r.no]) by[r.no]={no:r.no,name:r.name,dept:r.dept,v:[0,0,0,0,0,0,0]}; by[r.no].v[w]+=DW.v==='q'?r.qty:r.amount; });
-  var list=Object.keys(by).map(function(k){ var x=by[k]; if(DW.m==='m') x.v=x.v.map(function(v,w){return nDay[w]?v/nDay[w]:0;}); x.t=x.v.reduce(function(a,b){return a+b;},0); return x; })
-    .sort(function(a,b){return b.t-a.t;});
+  DOWROWS.forEach(function(r){ var w=pd(r.date).getDay(); if(!by[r.no]) by[r.no]={no:r.no,name:r.name,dept:r.dept,q:[0,0,0,0,0,0,0],a:[0,0,0,0,0,0,0]}; by[r.no].q[w]+=r.qty; by[r.no].a[w]+=r.amount; });
+  var avg=DW.m==='m';
+  var list=Object.keys(by).map(function(k){ var x=by[k];
+      if(avg){ x.q=x.q.map(function(v,w){return nDay[w]?v/nDay[w]:0;}); x.a=x.a.map(function(v,w){return nDay[w]?v/nDay[w]:0;}); }
+      x.tq=x.q.reduce(function(a,b){return a+b;},0); x.ta=x.a.reduce(function(a,b){return a+b;},0); return x; })
+    .sort(function(a,b){return b.ta-a.ta;});
   if(!list.length){ $('tDowItem').innerHTML='<div class="d">データがありません</div>'; return; }
-  var max=0; list.forEach(function(x){ x.v.forEach(function(v){ if(v>max) max=v; }); });
-  var fmt=function(v){ if(!v) return ''; return DW.v==='a'?yen(v):(DW.m==='m'?(Math.round(v*10)/10):num(v)); };
-  var cell=function(v){ var a=max?v/max:0; return '<td style="background:rgba(37,125,224,'+(v?(0.08+a*0.6).toFixed(2):0)+');'+(a>0.6?'color:#fff;':'')+'">'+fmt(v)+'</td>'; };
-  var tot=[0,0,0,0,0,0,0]; list.forEach(function(x){ x.v.forEach(function(v,w){ tot[w]+=v; }); });
+  var max=0; list.forEach(function(x){ x.a.forEach(function(v){ if(v>max) max=v; }); });
+  var fq=function(v){ return avg?(Math.round(v*10)/10):num(v); };
+  var both=function(q,a){ if(!q&&!a) return ''; return (q?'<b>'+fq(q)+'個</b><br>':'')+'<span style="font-size:11px">'+yen(a)+'</span>'; };
+  var cell=function(q,a){ var t=max?a/max:0; return '<td style="line-height:1.25;background:rgba(37,125,224,'+(a?(0.08+t*0.6).toFixed(2):0)+');'+(t>0.6?'color:#fff;':'')+'">'+both(q,a)+'</td>'; };
+  var tq=[0,0,0,0,0,0,0], ta=[0,0,0,0,0,0,0]; list.forEach(function(x){ x.q.forEach(function(v,w){ tq[w]+=v; }); x.a.forEach(function(v,w){ ta[w]+=v; }); });
+  var sq=tq.reduce(function(a,b){return a+b;},0), sa=ta.reduce(function(a,b){return a+b;},0);
   $('tDowItem').innerHTML='<div class="sc"><table><tr><th class="l">商品</th><th class="l">部門</th>'+order.map(function(w){return '<th>'+DOW[w]+(nDay[w]?'<br><span style="font-weight:400;font-size:11px">'+nDay[w]+'日</span>':'')+'</th>';}).join('')+'<th>計</th></tr>'+
-    '<tr style="font-weight:700"><td class="l">全商品</td><td class="l"></td>'+order.map(function(w){return '<td>'+fmt(tot[w])+'</td>';}).join('')+'<td>'+fmt(tot.reduce(function(a,b){return a+b;},0))+'</td></tr>'+
-    list.map(function(x){ return '<tr><td class="l">'+esc(x.no)+'　'+esc(x.name)+'</td><td class="l">'+esc(x.dept||'')+'</td>'+order.map(function(w){return cell(x.v[w]);}).join('')+'<td><b>'+fmt(x.t)+'</b></td></tr>'; }).join('')+'</table></div>';
+    '<tr style="font-weight:700"><td class="l">全商品</td><td class="l"></td>'+order.map(function(w){return '<td style="line-height:1.25">'+both(tq[w],ta[w])+'</td>';}).join('')+'<td style="line-height:1.25">'+both(sq,sa)+'</td></tr>'+
+    list.map(function(x){ return '<tr><td class="l">'+esc(x.no)+'　'+esc(x.name)+'</td><td class="l">'+esc(x.dept||'')+'</td>'+order.map(function(w){return cell(x.q[w],x.a[w]);}).join('')+'<td style="line-height:1.25">'+both(x.tq,x.ta)+'</td></tr>'; }).join('')+'</table></div>';
 }
-function dwSet(k,v){ DW[k]=v; $('dwQ').className=DW.v==='q'?'on':''; $('dwA').className=DW.v==='a'?'on':''; $('dwT').className=DW.m==='t'?'on':''; $('dwM').className=DW.m==='m'?'on':''; dowItemTable(); }
+function dwSet(k,v){ DW[k]=v; $('dwT').className=DW.m==='t'?'on':''; $('dwM').className=DW.m==='m'?'on':''; dowItemTable(); }
 function itemTable(){
   var cols=[['no','ラベル番号','l'],['name','商品名','l'],['dept','部門','l'],['a','廃棄金額'],['q','個数'],['avg','1個平均'],['n','廃棄日数']];
   if(!$('store').value) cols.push(['ns','店舗数']);
@@ -311,7 +317,7 @@ $('csv').onclick=function(){
   var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'}), a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download='廃棄明細_'+scopeLabel().replace(/\s/g,'')+'_'+(dp||'全部門')+'_'+$('from').value+'_'+$('to').value+'.csv'; a.click();
 };
-$('dwQ').onclick=function(){dwSet('v','q');}; $('dwA').onclick=function(){dwSet('v','a');}; $('dwT').onclick=function(){dwSet('m','t');}; $('dwM').onclick=function(){dwSet('m','m');};
+$('dwT').onclick=function(){dwSet('m','t');}; $('dwM').onclick=function(){dwSet('m','m');};
 // 更新：今の期間・店舗・部門のまま、最新のデータを読み直す（Shiftを押しながらだと画面ごと読み直す）
 $('rl').onclick=function(ev){ if(ev.shiftKey){ location.replace(location.pathname+'?_='+Date.now()); return; } load(); };
 setQuick('y');   // 開いたときは昨日1日分
