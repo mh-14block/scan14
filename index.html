@@ -400,14 +400,17 @@ var FALIAS={'たまねぎ':['玉ねぎ','玉葱','オニオン'],'ねぎ':['葱'
 function fbtn(x,i,src){ return '<button class="fbtn" data-src="'+src+'" data-i="'+i+'">'+esc(x[1])+'<small>1'+esc(x[3])+' '+yen(Math.round(x[2]))+'</small></button>'; }
 // 問屋の食材は、その店舗の問屋の分だけ出す（MHフーズなど問屋以外の取引先は全店に出す）
 function supHit(sup,L){ var n=fnorm(sup); return L.some(function(w){ w=fnorm(w); return n===w||n.indexOf(w)>=0||w.indexOf(n)>=0; }); }
-function supOk(sup){
+// x[6]：その品が入っているカタログの問屋（地区）。その店舗の問屋のカタログに入っている品だけ出す
+function supOk(x){
   var L=(FOOD.storeSup||{})[store()]; if(!L||!L.length) return true;
-  if(!supHit(sup,FOOD.tonya||[])) return true;   // 問屋ではない取引先
-  return supHit(sup,L);
+  var g=String(x[6]||'').split(',').filter(Boolean);
+  if(g.length) return g.some(function(t){ return supHit(t,L); });
+  if(!supHit(x[5],FOOD.tonya||[])) return true;   // 地区が分からない問屋以外の品
+  return supHit(x[5],L);
 }
 function openFood(){
   if(!store()){ alert('店舗を選んでください'); return; }
-  var fv=[]; FOOD.fav.forEach(function(x,i){ if(supOk(x[5])) fv.push(fbtn(x,i,'fav')); });
+  var fv=[]; FOOD.fav.forEach(function(x,i){ if(supOk(x)) fv.push(fbtn(x,i,'fav')); });
   $('fFav').innerHTML=fv.length?fv.join(''):'<div style="color:#5f6368">この店舗の定番の食材がまだ登録されていません（「定番食材」シート）</div>';
   $('fQ').value=''; $('fRes').innerHTML=''; $('fPick').style.display='none'; $('fDone').textContent=''; FSEL=null;
   $('mFood').style.display='flex';
@@ -417,7 +420,7 @@ $('fClose').onclick=function(){ $('mFood').style.display='none'; };
 $('fQ').oninput=function(){
   var q=fnorm(this.value); if(!q){ $('fRes').innerHTML=''; return; }
   var words=q.split(/[,、]/).filter(Boolean), hit=[];
-  FOOD.list.forEach(function(x,i){ if(!supOk(x[5])) return; var n=fnorm(x[1]); if(words.every(function(w){ return n.indexOf(w)>=0 || (FALIAS[w]||[]).some(function(a){ return n.indexOf(fnorm(a))>=0; }); })) hit.push(i); });
+  FOOD.list.forEach(function(x,i){ if(!supOk(x)) return; var n=fnorm(x[1]); if(words.every(function(w){ return n.indexOf(w)>=0 || (FALIAS[w]||[]).some(function(a){ return n.indexOf(fnorm(a))>=0; }); })) hit.push(i); });
   hit.sort(function(a,b){ var x=FOOD.list[a], y=FOOD.list[b]; return ((x[3]==='ケース')-(y[3]==='ケース')) || (x[1].length-y[1].length); });   // P単位・短い名前を先に
   $('fRes').innerHTML=hit.length?hit.slice(0,30).map(function(i){ return fbtn(FOOD.list[i],i,'list'); }).join('')+(hit.length>30?'<div style="color:#5f6368">ほか '+(hit.length-30)+'件。言葉を足してしぼってください</div>':'')
     :'<div style="color:#5f6368">見つかりません。ひらがな・カタカナ・短い言葉で試してください</div>';
