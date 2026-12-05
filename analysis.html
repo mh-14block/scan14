@@ -85,7 +85,7 @@
 <div class="card" id="dowItemCard"><h2>曜日別の廃棄一覧（商品×曜日）</h2>
   <div class="d">どの商品が何曜日に多く廃棄されているか。色が濃いほど多い。期間は「今月」「先月」など長めがおすすめ</div>
   <div class="seg" style="margin-bottom:8px"><button id="dwT" class="on">合計</button><button id="dwM">1日平均</button>
-    <span style="margin-left:10px;font-size:12px;color:var(--text-secondary)">上段＝個数、下段＝金額（色は金額の多さ）</span></div>
+    <span style="margin-left:10px;font-size:12px;color:var(--text-secondary)">上段＝金額、下段＝個数（色は金額の多さ）</span></div>
   <div id="tDowItem"></div></div>
 <div class="tip" id="tip"></div>
 </div>
@@ -246,7 +246,7 @@ function dowItemTable(){
   if(!list.length){ $('tDowItem').innerHTML='<div class="d">データがありません</div>'; return; }
   var max=0; list.forEach(function(x){ x.a.forEach(function(v){ if(v>max) max=v; }); });
   var fq=function(v){ return avg?(Math.round(v*10)/10):num(v); };
-  var both=function(q,a){ if(!q&&!a) return ''; return (q?'<b>'+fq(q)+'個</b><br>':'')+'<span style="font-size:11px">'+yen(a)+'</span>'; };
+  var both=function(q,a){ if(!q&&!a) return ''; return '<b>'+yen(a)+'</b>'+(q?'<br><span style="font-size:11px">'+fq(q)+'個</span>':''); };   // 上段＝金額（メイン）、下段＝個数
   var cell=function(q,a){ var t=max?a/max:0; return '<td style="line-height:1.25;background:rgba(37,125,224,'+(a?(0.08+t*0.6).toFixed(2):0)+');'+(t>0.6?'color:#fff;':'')+'">'+both(q,a)+'</td>'; };
   var tq=[0,0,0,0,0,0,0], ta=[0,0,0,0,0,0,0]; list.forEach(function(x){ x.q.forEach(function(v,w){ tq[w]+=v; }); x.a.forEach(function(v,w){ ta[w]+=v; }); });
   var sq=tq.reduce(function(a,b){return a+b;},0), sa=ta.reduce(function(a,b){return a+b;},0);
