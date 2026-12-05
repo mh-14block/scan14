@@ -6,7 +6,9 @@
   *{box-sizing:border-box}
   body{font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;margin:0;background:#f6f7f9;color:#202124;padding-bottom:110px}
   header{background:#1a73e8;color:#fff;padding:6px 12px}
-  header .t{font-size:16px;font-weight:bold}
+  header .t{font-size:16px;font-weight:bold;flex:1}
+  header{display:flex;align-items:center;gap:8px}
+  .rl{font-size:15px;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff;white-space:nowrap}
   .wrap{padding:6px 8px;max-width:900px;margin:0 auto}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:16px}
   #dateBig{font-size:22px;font-weight:bold;color:#1a73e8;margin:6px 0 14px;text-align:center}
@@ -89,7 +91,7 @@
   .tbtn{font-size:20px;padding:12px 18px;border-radius:12px;border:2px solid #188038;background:#fff;color:#188038;font-weight:bold;min-width:120px}
   .tbtn.on{background:#188038;color:#fff}
 </style></head><body>
-<header><div class="t">廃棄入力（バーコード）</div></header>
+<header><div class="t">廃棄入力（バーコード）</div><button id="reload" class="rl">🔄 更新</button></header>
 <div class="wrap">
   <div class="row">店舗 <select id="store"></select>
     廃棄日 <input type="date" id="date"></div>
@@ -250,6 +252,14 @@ function refreshDay(){
     if(!$('sent').hidden && $('sent').innerHTML) showSent(j);
   }).catch(function(e){ $('daybox').textContent='合計を読み込めませんでした（'+e.message+'）'; });
 }
+
+
+// ---------- 更新ボタン：画面を最新にする（GitHubに上げた新しい画面・商品マスタ・食材の単価などを読み直す） ----------
+$('reload').onclick=function(){
+  if(ITEMS.length && !confirm('送信していない入力が '+ITEMS.length+' 件あります。\n更新すると消えます。更新しますか？')) return;
+  var q=new URLSearchParams(location.search); q.set('_',Date.now());   // 古い画面が残らないように、毎回ちがうURLで読み直す
+  location.replace(location.pathname+'?'+q.toString());
+};
 
 // ---------- 起動 ----------
 function start(){

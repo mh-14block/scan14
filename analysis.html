@@ -60,6 +60,7 @@
     <button class="nav" id="prev">◀</button><button data-q="y">昨日</button><button class="nav" id="next">▶</button>
     <button data-q="7">直近7日</button><button data-q="tm">今月</button><button data-q="lm">先月</button>
   </span>
+  <button class="btn" id="rl">🔄 更新</button>
   <button class="btn" id="csv">CSVで保存</button>
 </div>
 <div class="msg" id="msg">読み込み中…</div>
@@ -311,5 +312,7 @@ $('csv').onclick=function(){
   a.href=URL.createObjectURL(blob); a.download='廃棄明細_'+scopeLabel().replace(/\s/g,'')+'_'+(dp||'全部門')+'_'+$('from').value+'_'+$('to').value+'.csv'; a.click();
 };
 $('dwQ').onclick=function(){dwSet('v','q');}; $('dwA').onclick=function(){dwSet('v','a');}; $('dwT').onclick=function(){dwSet('m','t');}; $('dwM').onclick=function(){dwSet('m','m');};
+// 更新：今の期間・店舗・部門のまま、最新のデータを読み直す（Shiftを押しながらだと画面ごと読み直す）
+$('rl').onclick=function(ev){ if(ev.shiftKey){ location.replace(location.pathname+'?_='+Date.now()); return; } load(); };
 setQuick('y');   // 開いたときは昨日1日分
 </script></body></html>
