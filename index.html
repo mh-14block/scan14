@@ -71,6 +71,9 @@
   .fq button{font-size:22px;padding:14px 4px;border-radius:12px;border:0;background:#188038;color:#fff;line-height:1.2}
   .fq button small{display:block;font-size:14px;font-weight:normal}
   .it.food{border-left:6px solid #188038}
+  .tgrid{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .tbtn{font-size:20px;padding:12px 18px;border-radius:12px;border:2px solid #188038;background:#fff;color:#188038;font-weight:bold;min-width:120px}
+  .tbtn.on{background:#188038;color:#fff}
 </style></head><body>
 <header><div class="t">廃棄入力（バーコード）</div></header>
 <div class="wrap">
@@ -122,12 +125,16 @@
 <div class="modal" id="mFood"><div class="box">
   <h3>食材の廃棄（作る前の食材）</h3>
   <div style="font-size:14px;color:#5f6368;margin-bottom:8px">食材を選んで、捨てた量（1/3・1/2・2/3・1P）を押してください。金額は仕入の単価で計算します。</div>
-  <div style="font-size:16px;font-weight:bold;margin:4px 0">定番の食材</div>
+  <div id="fTonyaHead" style="font-size:16px;font-weight:bold;margin:4px 0">① 問屋</div>
+  <div class="tgrid" id="fTonya"></div>
+  <div id="fBody" style="display:none">
+  <div style="font-size:16px;font-weight:bold;margin:4px 0">② 定番の食材</div>
   <div class="fgrid" id="fFav"></div>
-  <div style="font-size:16px;font-weight:bold;margin:4px 0">ほかの食材をさがす</div>
+  <div style="font-size:16px;font-weight:bold;margin:4px 0">ほかの食材をさがす（<span id="fTname"></span>）</div>
   <input id="fQ" placeholder="例：ねぎ、たまねぎ、キャベツ" style="width:100%;margin-bottom:6px">
   <div id="fRes"></div>
   <div id="fPick"><div class="nm" id="fName"></div><div class="sm" id="fUnit" style="font-size:15px"></div><div class="fq" id="fQty"></div></div>
+  </div>
   <div id="fDone" style="font-size:15px;color:#188038;min-height:20px"></div>
   <div class="btns"><button class="cancel" id="fClose">閉じる</button></div>
 </div></div>
@@ -201,7 +208,7 @@ function refreshDay(){
   if(!store()){ $('daybox').innerHTML='<b>店舗を選んでください</b>'; return; }
   $('daybox').textContent='読み込み中…';
   apiGet('action=list&store='+encodeURIComponent(store())+'&date='+$('date').value).then(function(j){
-    $('daybox').innerHTML=label($('date').value)+'分 '+esc(store())+' の送信済み合計：<b>'+yen(j.day.total)+'</b>（'+j.day.qty+'個）'+(j.day.food?'　食材 '+yen(j.day.food):'');
+    $('daybox').innerHTML=label($('date').value)+'分 '+esc(store())+' の送信済み合計：<b>'+yen(j.day.total)+'</b>（'+j.day.qty+'個）'+(j.day.food?'　うち食材 '+yen(j.day.food):'');
     if(!$('sent').hidden && $('sent').innerHTML) showSent(j);
   }).catch(function(e){ $('daybox').textContent='合計を読み込めませんでした（'+e.message+'）'; });
 }
@@ -400,19 +407,44 @@ var FALIAS={'たまねぎ':['玉ねぎ','玉葱','オニオン'],'ねぎ':['葱'
 function fbtn(x,i,src){ return '<button class="fbtn" data-src="'+src+'" data-i="'+i+'">'+esc(x[1])+'<small>1'+esc(x[3])+' '+yen(Math.round(x[2]))+'</small></button>'; }
 // 問屋の食材は、その店舗の問屋の分だけ出す（MHフーズなど問屋以外の取引先は全店に出す）
 function supHit(sup,L){ var n=fnorm(sup); return L.some(function(w){ w=fnorm(w); return n===w||n.indexOf(w)>=0||w.indexOf(n)>=0; }); }
-// x[6]：その品が入っているカタログの問屋（地区）。その店舗の問屋のカタログに入っている品だけ出す
+// 問屋：食材を押したら最初に選ぶ。選んだ問屋のカタログに入っている品だけ出す
+// （その店舗の問屋＝店舗一覧のI列／エリア、または前回この端末で選んだ問屋が最初から選ばれている）
+var FGRP='';
+function tonyaList(){
+  var g=[]; FOOD.list.concat(FOOD.fav).forEach(function(x){ String(x[6]||'').split(',').forEach(function(t){ if(t&&g.indexOf(t)<0) g.push(t); }); });
+  var L=(FOOD.storeSup||{})[store()]||[];
+  return g.sort(function(a,b){ return (supHit(b,L)-supHit(a,L)) || a.localeCompare(b,'ja'); });   // その店舗の問屋を先に
+}
 function supOk(x){
-  var L=(FOOD.storeSup||{})[store()]; if(!L||!L.length) return true;
   var g=String(x[6]||'').split(',').filter(Boolean);
-  if(g.length) return g.some(function(t){ return supHit(t,L); });
-  if(!supHit(x[5],FOOD.tonya||[])) return true;   // 地区が分からない問屋以外の品
-  return supHit(x[5],L);
+  if(!g.length) return true;   // 問屋の分からない品（カタログの問屋なし）
+  return !!FGRP && g.indexOf(FGRP)>=0;
+}
+function setTonya(t){
+  FGRP=t; try{ localStorage.setItem('foodTonya_'+store(),t); }catch(e){}
+  Array.prototype.forEach.call(document.querySelectorAll('.tbtn'),function(b){ b.className='tbtn'+(b.getAttribute('data-t')===t?' on':''); });
+  var fv=[]; FOOD.fav.forEach(function(x,i){ if(supOk(x)) fv.push(fbtn(x,i,'fav')); });
+  $('fFav').innerHTML=fv.length?fv.join(''):'<div style="color:#5f6368">この問屋の定番の食材がまだ登録されていません（「定番食材」シート）。下の検索から探してください</div>';
+  $('fTname').textContent=t; $('fBody').style.display='block';
+  $('fQ').value=''; $('fRes').innerHTML=''; $('fPick').style.display='none'; FSEL=null;
 }
 function openFood(){
   if(!store()){ alert('店舗を選んでください'); return; }
-  var fv=[]; FOOD.fav.forEach(function(x,i){ if(supOk(x)) fv.push(fbtn(x,i,'fav')); });
-  $('fFav').innerHTML=fv.length?fv.join(''):'<div style="color:#5f6368">この店舗の定番の食材がまだ登録されていません（「定番食材」シート）</div>';
-  $('fQ').value=''; $('fRes').innerHTML=''; $('fPick').style.display='none'; $('fDone').textContent=''; FSEL=null;
+  var T=tonyaList();
+  $('fTonya').innerHTML=T.length?T.map(function(t){ return '<button class="tbtn" data-t="'+esc(t)+'">'+esc(t)+'</button>'; }).join('')
+    :'<div style="color:#d93025">食材のカタログがまだ取り込まれていません（関数 importFoodCatalog）</div>';
+  Array.prototype.forEach.call(document.querySelectorAll('.tbtn'),function(b){ b.onclick=function(){ setTonya(b.getAttribute('data-t')); }; });
+  $('fDone').textContent=''; $('fBody').style.display='none'; FGRP=''; FSEL=null;
+  // 店舗の問屋（店舗一覧のI列／エリア）が1つに決まっていれば、選ぶ手間なしでその問屋にする（第14ブロックは昭和）
+  // 問屋が2つあるエリア（第15・19・33・36）や、決まっていない店舗だけ、問屋のボタンを出して選んでもらう（前回の選択を覚える）
+  var L=((FOOD.storeSup||{})[store()]||[]).filter(function(w){ return T.some(function(t){ return supHit(t,[w]); }); });
+  var mine=T.filter(function(t){ return supHit(t,L); });
+  var saved=''; try{ saved=localStorage.getItem('foodTonya_'+store())||''; }catch(e){}
+  var one=L.length===1&&mine.length===1;
+  $('fTonya').style.display=one?'none':'flex';
+  $('fTonyaHead').innerHTML=one?'問屋：<span style="color:#188038">'+esc(mine[0])+'</span>':'① 問屋を選んでください';
+  var pre=one?mine[0]:(T.indexOf(saved)>=0?saved:'');
+  if(pre) setTonya(pre);
   $('mFood').style.display='flex';
 }
 $('foodBtn').onclick=openFood;
@@ -462,7 +494,7 @@ function render(){
        '<div class="q"><button onclick="chg('+i+',-1)">−</button><span>'+x.qty+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
        '<div class="amt">'+yen(a)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
   }
-  $('list').innerHTML=h; $('total').textContent=yen(tot); $('cnt').textContent=n; $('ftot').textContent=ft?'　＋食材 '+yen(ft):''; $('send').disabled=!ITEMS.length;
+  $('list').innerHTML=h; $('total').textContent=yen(tot+ft); $('cnt').textContent=n; $('ftot').textContent=ft?'　うち食材 '+yen(ft):''; $('send').disabled=!ITEMS.length;
 }
 function chg(i,d){ ITEMS[i].qty=Math.round((ITEMS[i].qty+d)*1000)/1000; if(ITEMS[i].qty<=0.001) ITEMS.splice(i,1); render(); }
 function delItem(i){
@@ -476,8 +508,8 @@ $('send').onclick=function(){
   var tot=0, big=[], ft=0, fn=0, pn=0, pq=0;
   ITEMS.forEach(function(x){ var a=x.how==='food'?famt(x):x.price*x.qty; if(x.how==='food'){ ft+=a; fn++; } else { tot+=a; pn++; pq+=x.qty; } if(a>=BIG) big.push(x); });
   $('cTitle').textContent=label($('date').value)+'分　'+store();
-  $('cBody').innerHTML=(pn?'<div style="font-size:18px">商品 '+pn+'品　'+pq+'個　合計 <b style="font-size:24px">'+yen(tot)+'</b></div>':'')+
-    (fn?'<div style="font-size:18px;margin-top:6px;color:#188038">食材 '+fn+'品　合計 <b style="font-size:22px">'+yen(ft)+'</b>（仕入単価）</div>':'')+
+  $('cBody').innerHTML='<div style="font-size:18px">合計 <b style="font-size:24px">'+yen(tot+ft)+'</b></div>'+
+    '<div style="font-size:16px;margin-top:4px">'+(pn?'商品 '+pn+'品　'+pq+'個　'+yen(tot):'')+(pn&&fn?'<br>':'')+(fn?'<span style="color:#188038">食材 '+fn+'品　'+yen(ft)+'（仕入単価）</span>':'')+'</div>'+
     (big.length?'<div style="color:#d93025;margin-top:10px;font-size:16px">⚠ 1万円以上の行があります。個数を確認してください<br>'+big.map(function(x){return esc(x.name)+'　'+(x.how==='food'?fqText(x.qty)+esc(x.unit)+'　'+yen(famt(x)):x.qty+'個　'+yen(x.price*x.qty));}).join('<br>')+'</div>':'')+
     '<div style="margin-top:10px;font-size:15px;color:#5f6368">廃棄日が正しいかも確認してください（前日分の入力なら前日の日付）</div>';
   $('cOk').textContent=big.length?'確認したので送信':'送信する';
@@ -498,12 +530,12 @@ $('cOk').onclick=function(){
 };
 function showResult(total, sent, food, foodSent){
   var r=$('result');
-  r.innerHTML='<div style="font-size:16px">送信しました（今回 '+yen(sent)+(foodSent?'　食材 '+yen(foodSent):'')+'）</div>'+
+  r.innerHTML='<div style="font-size:16px">送信しました（今回 '+yen(sent)+(foodSent?'　うち食材 '+yen(foodSent):'')+'）</div>'+
     '<div style="margin-top:6px;font-size:17px">'+label($('date').value)+'分 '+esc(store())+' の廃棄合計</div>'+
     '<div class="yen">'+yen(total)+'</div>'+
     '<div style="font-size:15px">EaMusには <b>'+label($('date').value)+'分</b> としてこの金額を入力してください</div>'+
     '<button class="copy" id="copyBtn">金額をコピー（'+total+'）</button>'+
-    (food?'<div style="margin-top:10px;font-size:15px;color:#188038">食材の廃棄（仕入単価）：<b>'+yen(food)+'</b>　※上の廃棄合計には入っていません</div>':'');
+    (food?'<div style="margin-top:10px;font-size:15px;color:#188038">うち食材の廃棄（仕入単価）：<b>'+yen(food)+'</b></div>':'');
   r.style.display='block'; r.scrollIntoView({behavior:'smooth'});
   $('copyBtn').onclick=function(){ copyText(String(total), this); };
 }
@@ -525,7 +557,7 @@ var SENT=[];
 function showSent(j){
   SENT=j.items||[];
   if(!SENT.length){ $('sent').innerHTML='<p>'+label($('date').value)+'分の送信はまだありません。</p>'; return; }
-  $('sent').innerHTML='<p style="font-size:16px">'+label($('date').value)+'分 合計 <b>'+yen(j.day.total)+'</b>'+(j.day.food?'（食材 '+yen(j.day.food)+' は別）':'')+
+  $('sent').innerHTML='<p style="font-size:16px">'+label($('date').value)+'分 合計 <b>'+yen(j.day.total)+'</b>'+(j.day.food?'（うち食材 '+yen(j.day.food)+'）':'')+
     '　<button class="copy" style="margin:0;padding:8px 12px;font-size:15px" onclick="copyText(\''+j.day.total+'\',this)">金額をコピー</button></p>'+
     '<div style="font-size:15px;color:#5f6368;margin:4px 0">取り消したい行に✓を付けてください</div>'+
     '<table class="sent"><tr><td colspan="4"><label style="font-size:16px"><input type="checkbox" id="selAll" style="width:24px;height:24px;vertical-align:middle"> 全部選ぶ</label></td></tr>'+
