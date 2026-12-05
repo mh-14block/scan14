@@ -51,14 +51,6 @@
   .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:90vh;overflow:auto}
   .box h3{margin:0 0 10px;font-size:20px}
   .box .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
-  .mtabs{display:flex;gap:6px;margin-bottom:12px}
-  .mtabs button{flex:1;font-size:17px;padding:12px 6px;border-radius:10px;border:2px solid #dadce0;background:#fff}
-  .mtabs button.on{border-color:#1a73e8;background:#e8f0fe;color:#1a73e8;font-weight:bold}
-  #stList{max-height:38vh;overflow:auto}
-  #stList .dp{font-size:14px;color:#5f6368;margin:6px 0 4px}
-  #stList .g{display:flex;flex-wrap:wrap;gap:6px}
-  #stList button{font-size:17px;padding:12px 14px;border-radius:10px;border:1px solid #bbb;background:#fff}
-  #stList button.on{border:2px solid #1a73e8;background:#e8f0fe;font-weight:bold}
   .box .btns button{font-size:18px;padding:12px 18px;border-radius:10px;border:0}
   .ok{background:#1a73e8;color:#fff}.cancel{background:#e8eaed;color:#202124}
   .result{background:#e6f4ea;border-radius:12px;padding:14px;margin:10px 0;display:none}
@@ -66,6 +58,19 @@
   .copy{font-size:18px;padding:12px 18px;border:0;border-radius:10px;background:#188038;color:#fff;margin-top:8px}
   table.sent{width:100%;border-collapse:collapse;font-size:15px}
   table.sent td{border-bottom:1px solid #eee;padding:6px 4px}
+  .sub.food{border-color:#188038;color:#188038;font-weight:bold}
+  #mFood .box{max-width:720px}
+  .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+  .fbtn{font-size:16px;padding:10px 8px;border-radius:10px;border:2px solid #188038;background:#fff;color:#202124;text-align:left;line-height:1.3}
+  .fbtn small{display:block;color:#5f6368;font-size:13px}
+  .fbtn.sel{background:#e6f4ea}
+  #fRes .fbtn{width:100%;margin-bottom:6px}
+  #fPick{display:none;background:#e6f4ea;border-radius:12px;padding:10px;margin:8px 0}
+  #fPick .nm{font-size:19px;font-weight:bold}
+  .fq{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .fq button{font-size:22px;padding:14px 4px;border-radius:12px;border:0;background:#188038;color:#fff;line-height:1.2}
+  .fq button small{display:block;font-size:14px;font-weight:normal}
+  .it.food{border-left:6px solid #188038}
 </style></head><body>
 <header><div class="t">廃棄入力（バーコード）</div></header>
 <div class="wrap">
@@ -85,6 +90,7 @@
   <div id="msg"></div><div id="diag"></div>
   <div class="row">
     <button class="sub" id="manual">手入力</button>
+    <button class="sub food" id="foodBtn">🥬 食材</button>
     <label class="sub" for="photo">写真で読む</label><input type="file" id="photo" accept="image/*" capture="environment" style="display:none">
     <button class="sub" id="showSent">送信済みを見る・取り消す</button>
   </div>
@@ -93,7 +99,7 @@
   <div class="result" id="result"></div>
   <div id="sent"></div>
 </div>
-<footer><div class="c">合計 <b id="total">¥0</b>　<span id="cnt">0</span>個</div><button id="send" disabled>送信する</button></footer>
+<footer><div class="c">合計 <b id="total">¥0</b>　<span id="cnt">0</span>個<span id="ftot" style="color:#188038"></span></div><button id="send" disabled>送信する</button></footer>
 
 <div class="modal" id="mNew"><div class="box">
   <h3>初めての商品です</h3>
@@ -105,23 +111,25 @@
 
 <div class="modal" id="mManual"><div class="box">
   <h3>手入力で追加</h3>
-  <div class="mtabs"><button data-k="label" class="on">ラベル番号</button><button data-k="staple">定番食材</button><button data-k="other">その他</button></div>
-  <div id="pLabel">
-    <div class="row">ラベル番号 <input id="mNo" inputmode="numeric" style="width:140px"></div>
-    <div id="mName" style="font-size:18px;font-weight:bold;min-height:24px;margin-bottom:8px"></div>
-  </div>
-  <div id="pStaple" style="display:none">
-    <div id="stList"></div>
-    <div id="stSel" style="font-size:18px;font-weight:bold;min-height:24px;margin:8px 0"></div>
-  </div>
-  <div id="pOther" style="display:none">
-    <div class="row">品名 <input id="oName" maxlength="40" placeholder="例：ブロッコリー" style="flex:1;min-width:180px;font-size:18px"></div>
-    <div class="sm" style="color:#5f6368;margin-bottom:6px">定番にない食材などは、ここに名前を入れてください。</div>
-  </div>
-  <div class="row"><span id="mPL">本体価格</span>（1<span id="mUnit">個</span>・税抜） <input id="mPrice" inputmode="numeric" style="width:120px"> 円</div>
-  <div class="row">個数 <input id="mQty" inputmode="numeric" value="1" style="width:80px"> <span id="mUnit2">個</span></div>
-  <div class="sm" id="mNote" style="color:#5f6368">値引き品も、ラベルの元の本体価格を入れてください。</div>
+  <div class="row">ラベル番号 <input id="mNo" inputmode="numeric" style="width:140px"></div>
+  <div id="mName" style="font-size:18px;font-weight:bold;min-height:24px;margin-bottom:8px"></div>
+  <div class="row">本体価格（1個・税抜） <input id="mPrice" inputmode="numeric" style="width:120px"> 円</div>
+  <div class="row">個数 <input id="mQty" inputmode="numeric" value="1" style="width:80px"></div>
+  <div class="sm" style="color:#5f6368">値引き品も、ラベルの元の本体価格を入れてください。</div>
   <div class="btns"><button class="cancel" id="mCancel">やめる</button><button class="ok" id="mOk">追加</button></div>
+</div></div>
+
+<div class="modal" id="mFood"><div class="box">
+  <h3>食材の廃棄（作る前の食材）</h3>
+  <div style="font-size:14px;color:#5f6368;margin-bottom:8px">食材を選んで、捨てた量（1/3・1/2・2/3・1P）を押してください。金額は仕入の単価で計算します。</div>
+  <div style="font-size:16px;font-weight:bold;margin:4px 0">定番の食材</div>
+  <div class="fgrid" id="fFav"></div>
+  <div style="font-size:16px;font-weight:bold;margin:4px 0">ほかの食材をさがす</div>
+  <input id="fQ" placeholder="例：ねぎ、たまねぎ、キャベツ" style="width:100%;margin-bottom:6px">
+  <div id="fRes"></div>
+  <div id="fPick"><div class="nm" id="fName"></div><div class="sm" id="fUnit" style="font-size:15px"></div><div class="fq" id="fQty"></div></div>
+  <div id="fDone" style="font-size:15px;color:#188038;min-height:20px"></div>
+  <div class="btns"><button class="cancel" id="fClose">閉じる</button></div>
 </div></div>
 
 <div class="modal" id="mDate"><div class="box">
@@ -153,7 +161,7 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function yen(n){ return '¥'+Number(n||0).toLocaleString('ja-JP'); }
 function msg(t){ $('msg').textContent=t; }
 function beep(f){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(); var o=a.createOscillator(); o.frequency.value=f||1200; o.connect(a.destination); o.start(); setTimeout(function(){o.stop();a.close();},120);}catch(e){} }
-var MASTER={}, DEVM={}, STOREDEV={}, CURDEV='', MAP={}, STORES=[], ITEMS=[], LASTADD=null, STAPLES=[];
+var MASTER={}, MAP={}, STORES=[], ITEMS=[], LASTADD=null, FOOD={fav:[],list:[]};
 var reader=null, stream=null, detector=null, timer=null;
 var PAUSED=false, CAND='', CANDN=0;
 var MODE=new URLSearchParams(location.search).get('mode')||'';   // 'label' = ラベル登録
@@ -171,7 +179,7 @@ function label(s){ var p=s.split('-'); var d=new Date(+p[0],+p[1]-1,+p[2]); retu
 (function(){ var d=new Date(); d.setDate(d.getDate()-1); $('date').value=iso(d); })();
 // URLで店舗が決まっていれば固定（店舗ごとのURL）。決まっていないときだけ選択欄を出す
 var FIXED=(new URLSearchParams(location.search).get('store')||'').trim();
-var STORES_DEFAULT=["AO上重原店", "AO明和店", "AO羽津店", "AO菰野店", "AO上川手店", "AO北方中央店", "AO竹鼻店", "AO関ケ原店", "AO大佐野店", "AO小瀬店", "AO岐阜県庁前店", "AO春日店", "AO高富店", "AO広見店", "AO新池店", "AO犬山上野店", "AO皐ケ丘店", "SU味美店", "AO中島中町店", "AO元浜店", "AO武豊店", "AO矢作店", "AO西尾桜町店", "KD根洗店","KDながいずみ中土狩店","DX加古川野口店"];
+var STORES_DEFAULT=["AO上重原店", "AO明和店", "AO羽津店", "AO菰野店", "AO上川手店", "AO北方中央店", "AO竹鼻店", "AO関ケ原店", "AO大佐野店", "AO小瀬店", "AO岐阜県庁前店", "AO春日店", "AO高富店", "AO広見店", "AO新池店", "AO犬山上野店", "AO皐ケ丘店", "SU味美店", "AO中島中町店", "AO元浜店", "AO武豊店", "AO矢作店", "AO西尾桜町店", "KD根洗店","KDながいずみ中土狩店"];
 function store(){ return MODE==='label' ? '登録用' : (FIXED || $('store').value); }
 function fillStores(list){
   if(FIXED||MODE==='label') return;
@@ -193,7 +201,7 @@ function refreshDay(){
   if(!store()){ $('daybox').innerHTML='<b>店舗を選んでください</b>'; return; }
   $('daybox').textContent='読み込み中…';
   apiGet('action=list&store='+encodeURIComponent(store())+'&date='+$('date').value).then(function(j){
-    $('daybox').innerHTML=label($('date').value)+'分 '+esc(store())+' の送信済み合計：<b>'+yen(j.day.total)+'</b>（'+j.day.qty+'個）';
+    $('daybox').innerHTML=label($('date').value)+'分 '+esc(store())+' の送信済み合計：<b>'+yen(j.day.total)+'</b>（'+j.day.qty+'個）'+(j.day.food?'　食材 '+yen(j.day.food):'');
     if(!$('sent').hidden && $('sent').innerHTML) showSent(j);
   }).catch(function(e){ $('daybox').textContent='合計を読み込めませんでした（'+e.message+'）'; });
 }
@@ -208,7 +216,7 @@ function start(){
   } else fillStores(STORES_DEFAULT);
   refreshDay();
   apiGet('action=init').then(function(j){
-    MASTER=j.master||{}; DEVM=j.devMaster||{}; STOREDEV=j.storeDev||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT; STAPLES=j.staples||[];
+    MASTER=j.master||{}; MAP=j.map||{}; STORES=j.stores||STORES_DEFAULT; FOOD=j.food||{fav:[],list:[]};
     if(FIXED && STORES.indexOf(FIXED)<0) $('daybox').innerHTML='<b style="color:#d93025">店舗名「'+esc(FIXED)+'」が登録されていません。URLを確認してください</b>';
     fillStores(STORES);
   }).catch(function(e){
@@ -221,44 +229,21 @@ function start(){
 function ean13ok(s){ if(!/^\d{13}$/.test(s)) return false; var t=0; for(var i=0;i<12;i++) t+=(+s[i])*(i%2?3:1); return (10-t%10)%10===+s[12]; }
 function discount(code){
   var d=String(code).replace(/\D/g,'');
-  for(var i=0;i+20<=d.length;i++){
-    var s=d.substr(i,20);
-    // AO・mac：09 ＋ ラベル13桁 ＋ 値引き情報5桁
-    if(s.slice(0,2)==='09' && /^(0[24]|63)/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return {label:s.slice(2,15), info:s.slice(15)};
-    // 杏林堂（KD）：ラベル13桁 ＋ 100 ＋ 値引き率3桁 ＋ 検算1桁（全体の最後の1桁がチェック）
-    if(s.slice(0,2)==='63' && ean13ok(s.slice(0,13)) && mod10ok(s)) return {label:s.slice(0,13), info:(+s.slice(16,19))+'%引'};
-  }
-  return null;
+  for(var i=0;i+20<=d.length;i++){ var s=d.substr(i,20); if(s.slice(0,2)==='09' && /^(0[24]|63)/.test(s.slice(2,4)) && ean13ok(s.slice(2,15))) return s; }
+  return '';
 }
-function mod10ok(s){ var t=0; for(var i=s.length-2,k=0;i>=0;i--,k++) t+=(+s[i])*(k%2===0?3:1); return (10-t%10)%10===+s[s.length-1]; }
-// 税込 → 本体（税率8％、切り上げ）
-function honTai(tax){ return Math.floor((tax*100+107)/108); }
-// ラベルのバーコードを読み解く
-//  AO：04 ＋ 商品コード6桁 ＋ 本体価格4桁 ＋ 検算1桁
-//  mac：02 ＋ 商品コード6桁 ＋ 本体価格4桁 ＋ 検算1桁
-//  杏林堂（KD）：63 ＋ 商品コード6桁 ＋ 税込価格4桁 ＋ 検算1桁
-function label13(c){
-  var tax=c.slice(0,2)==='63';
-  var v=+c.slice(8,12);
-  return {label:c, code6:c.slice(2,8), price:tax?honTai(v):v, tax:tax?v:0};
-}
-// 商品マスタを引く：そのディベロッパーの商品マスタ → 統一商品マスタ の順
-function devNow(){
-  if(MODE==='label') return CURDEV;               // ラベル登録：読んだラベルの形で決める
-  return STOREDEV[store()]||'';
-}
-function M(no){ var d=DEVM[devNow()]; return (d&&d[no])||MASTER[no]; }
-function devOfLabel(c){ c=String(c||''); return /^02/.test(c)?'mc':/^04/.test(c)?'AO':/^63/.test(c)?'KD':''; }
+// ラベル：04 + 商品コード6桁 + 本体価格4桁 + 検算1桁 ／ 値引きシール：09 + ラベル13桁 + 値引き情報5桁
 function parse(code){
   var c=String(code);
-  // サンドラッグ（SU）・ダイレックス（DX）：21 ＋ 4 ＋ ラベル番号4桁 ＋ 税込価格5桁 ＋ 検算1桁（ラベル番号が直接入っているので対応表は不要）
+  // サンドラッグ（SU）：21 ＋ 4 ＋ ラベル番号4桁 ＋ 税込価格5桁 ＋ 検算1桁（ラベル番号が直接入っているので対応表は不要）
   if(/^21\d{11}$/.test(c) && ean13ok(c)){
     var tax=+c.slice(7,12);
-    return {label:c, code6:'', no:String(+c.slice(3,7)), price:honTai(tax), tax:tax, disc:''};
+    return {label:c, code6:'', no:String(+c.slice(3,7)), price:Math.floor((tax*100+107)/108), tax:tax, disc:''};   // 本体＝税込÷1.08（切り上げ）
   }
-  if(/^\d{13}$/.test(c) && ean13ok(c) && /^(0[24]|63)/.test(c)){ var r=label13(c); r.disc=''; return r; }
+  if(/^\d{13}$/.test(c) && ean13ok(c) && /^(0[24]|63)/.test(c))   // 04：AO／02：mac／63：杏林堂（KD）
+    return {label:c, code6:c.slice(2,8), price:+c.slice(8,12), disc:''};
   var s=discount(c);
-  if(s){ var r2=label13(s.label); r2.disc='値引き '+s.info; return r2; }
+  if(s){ var l=s.slice(2,15); return {label:l, code6:l.slice(2,8), price:+l.slice(8,12), disc:'値引き '+s.slice(15)}; }
   return null;
 }
 
@@ -282,7 +267,6 @@ function add(code, format, force){
     if(++CANDN<2) return;
   }
   CAND=''; CANDN=0; HANDLED[key]=true; SEEN[key]=now;
-  CURDEV=devOfLabel(p.label);
   var no=p.no||MAP[p.code6];
   if(MODE==='label'){ beep(); if(!no){ PAUSED=true; askNew(p); } else labelDone(no,p,false); return; }
   if(!no){ beep(); PAUSED=true; askNew(p); return; }
@@ -294,7 +278,7 @@ function add(code, format, force){
 function findNo(no){ for(var i=ITEMS.length-1;i>=0;i--){ if(ITEMS[i].no===no) return ITEMS[i]; } return null; }
 function findItem(no,price){ for(var i=0;i<ITEMS.length;i++){ if(ITEMS[i].no===no && ITEMS[i].price===price) return ITEMS[i]; } return null; }
 function addItem(no, p, how){
-  var m=M(no), name=m?m[0]:'★マスタにない番号（'+no+'）';
+  var m=MASTER[no], name=m?m[0]:'★マスタにない番号（'+no+'）';
   var hit=findItem(no,p.price);   // 同じ商品・同じ金額なら個数を増やす
   if(hit){ hit.qty++; if(p.disc) hit.disc=p.disc; }
   else { hit={no:no, name:name, price:p.price, qty:1, code:p.label||'', code6:p.code6||'', disc:p.disc||'', how:how||'scan', newMap:!!p.newMap}; ITEMS.push(hit); }
@@ -333,7 +317,7 @@ function toast(html,btn,fn){
 
 // ---------- ラベル登録モード ----------
 function labelDone(no,p,isNew){
-  var m=M(no), name=m?m[0]:'★マスタにない番号';
+  var m=MASTER[no], name=m?m[0]:'★マスタにない番号';
   REG.unshift({no:no,name:name,code6:p.code6,isNew:isNew}); renderReg();
   LASTP=p;
   toast((isNew?'✓ 登録しました　':'登録済み　')+esc(no)+'　'+esc(name), '番号を直す', function(){
@@ -349,7 +333,7 @@ function renderReg(){
 if(MODE==='label'){
   document.title='ラベル登録';
   document.querySelector('header .t').textContent='ラベル登録（バーコードと番号の対応づけ）';
-  ['daybox','manual','result','showSent','sent'].forEach(function(id){ $(id).style.display='none'; });
+  ['daybox','manual','foodBtn','result','showSent','sent'].forEach(function(id){ $(id).style.display='none'; });
   $('store').parentNode.style.display='none';   // 店舗・廃棄日の行ごと隠す
   document.querySelector('footer').style.display='none';
   $('live').innerHTML='📷 ラベルを読んで登録する';
@@ -365,88 +349,119 @@ function askNew(p){
   NEWP=p; $('newNo').value=''; $('newName').textContent=''; $('newInfo').textContent='本体価格 '+yen(p.price)+(p.disc?'（値引き品）':'');
   $('mNew').style.display='flex'; setTimeout(function(){ $('newNo').focus(); },100);
 }
-$('newNo').oninput=function(){ var v=this.value.replace(/\D/g,''); var m=M(v); $('newName').textContent=v?(m?m[0]:'マスタにない番号です'):''; };
+$('newNo').oninput=function(){ var v=this.value.replace(/\D/g,''); var m=MASTER[v]; $('newName').textContent=v?(m?m[0]:'マスタにない番号です'):''; };
 $('newCancel').onclick=function(){ $('mNew').style.display='none'; NEWP=null; PAUSED=false; msg('やめました'); };
 $('newOk').onclick=function(){
   var no=$('newNo').value.replace(/\D/g,''); if(!no){ $('newNo').focus(); return; }
-  if(!M(no) && $('newOk').getAttribute('data-warned')!==no){
+  if(!MASTER[no] && $('newOk').getAttribute('data-warned')!==no){
     $('newName').innerHTML='<span style="color:#d93025">マスタにない番号です。<br>番号が正しければ、もう一度「登録して追加」を押してください</span>';
     $('newOk').setAttribute('data-warned',no); return;
   }
   $('newOk').removeAttribute('data-warned');
   MAP[NEWP.code6]=no;
   var np=NEWP;
-  apiPost({action:'map', code:np.code6, no:no, name:M(no)?M(no)[0]:'', store:store(), dev:devNow()})
+  apiPost({action:'map', code:np.code6, no:no, name:MASTER[no]?MASTER[no][0]:'', store:store()})
     .catch(function(e){ np.newMap=true; if(MODE==='label'){ delete MAP[np.code6]; alert('登録できませんでした。通信を確認して、もう一度読んでください（'+e.message+'）'); REG.shift(); renderReg(); } });
   $('mNew').style.display='none'; var p=NEWP; NEWP=null;
   PAUSED=false;
   if(MODE==='label') labelDone(no,p,true); else addItem(no,p);
 };
 
-// 手入力（ラベル番号／定番食材／その他）
-var MK='label', ST=null;
-function mTab(k){
-  MK=k; document.querySelectorAll('.mtabs button').forEach(function(b){ b.className=b.getAttribute('data-k')===k?'on':''; });
-  $('pLabel').style.display=k==='label'?'':'none'; $('pStaple').style.display=k==='staple'?'':'none'; $('pOther').style.display=k==='other'?'':'none';
-  $('mNote').style.display=k==='label'?'':'none';
-  $('mPL').textContent=k==='label'?'本体価格':'原価';
-  setUnit(k==='staple'&&ST?ST[2]:'個');
-  if(k==='staple') drawStaples();
-}
-function setUnit(u){ u=u||'個'; $('mUnit').textContent=u; $('mUnit2').textContent=u; }
-function drawStaples(){
-  if(!STAPLES.length){ $('stList').innerHTML='<div class="sm" style="color:#d93025">定番食材がまだ登録されていません。「その他」から入力してください。</div>'; return; }
-  var by={}, order=[];
-  STAPLES.forEach(function(x,i){ var d=x[1]||'その他'; if(!by[d]){by[d]=[];order.push(d);} by[d].push(i); });
-  $('stList').innerHTML=order.map(function(d){ return '<div class="dp">'+esc(d)+'</div><div class="g">'+
-    by[d].map(function(i){ return '<button data-i="'+i+'"'+(ST===STAPLES[i]?' class="on"':'')+'>'+esc(STAPLES[i][0])+'</button>'; }).join('')+'</div>'; }).join('');
-  $('stList').querySelectorAll('button').forEach(function(b){ b.onclick=function(){
-    ST=STAPLES[+b.getAttribute('data-i')]; $('stSel').textContent=ST[0];
-    $('mPrice').value=ST[3]?ST[3]:''; setUnit(ST[2]); drawStaples();
-    if(!ST[3]) $('mPrice').focus();
-  }; });
-}
-document.querySelectorAll('.mtabs button').forEach(function(b){ b.onclick=function(){ $('mPrice').value=''; mTab(b.getAttribute('data-k')); }; });
-$('manual').onclick=function(){
-  $('mNo').value=''; $('mName').textContent=''; $('mPrice').value=''; $('mQty').value='1';
-  $('oName').value=''; ST=null; $('stSel').textContent='';
-  mTab('label'); $('mManual').style.display='flex';
-};
-$('mNo').oninput=function(){ var v=this.value.replace(/\D/g,''), m=M(v); $('mName').textContent=v?(m?m[0]:'マスタにない番号です'):''; if(m&&m[1]&&!$('mPrice').value&&!/計量/.test(m[2]||'')) $('mPrice').value=m[1]; };
+// 手入力
+$('manual').onclick=function(){ $('mNo').value=''; $('mName').textContent=''; $('mPrice').value=''; $('mQty').value='1'; $('mManual').style.display='flex'; };
+$('mNo').oninput=function(){ var v=this.value.replace(/\D/g,''), m=MASTER[v]; $('mName').textContent=v?(m?m[0]:'マスタにない番号です'):''; if(m&&m[1]&&!$('mPrice').value&&!/計量/.test(m[2]||'')) $('mPrice').value=m[1]; };
 $('mCancel').onclick=function(){ $('mManual').style.display='none'; };
 $('mOk').onclick=function(){
-  var pr=+$('mPrice').value.replace(/\D/g,''), q=+$('mQty').value.replace(/\D/g,'');
-  if(MK==='label'){
-    var no=$('mNo').value.replace(/\D/g,'');
-    if(!no||!pr||!q){ alert('ラベル番号・本体価格・個数を入れてください'); return; }
-    addItem(no,{price:pr,label:'',code6:'',disc:''},'manual');
-    var it=ITEMS[ITEMS.length-1]; if(it.no===no&&it.price===pr) it.qty+=q-1; render();
-  } else {
-    var nm = MK==='staple' ? (ST?ST[0]:'') : $('oName').value.trim();
-    if(!nm){ alert(MK==='staple'?'定番食材を選んでください':'品名を入れてください'); return; }
-    if(!pr||!q){ alert('原価と個数を入れてください'); return; }
-    var no2 = MK==='staple'?'定番':'その他', hit=null;
-    ITEMS.forEach(function(x){ if(x.no===no2&&x.name===nm&&x.price===pr) hit=x; });
-    if(hit) hit.qty+=q;
-    else ITEMS.push({no:no2, name:nm, price:pr, qty:q, code:'', code6:'', disc:'', how:'manual', kind:MK, unit:(MK==='staple'&&ST?ST[2]:'')});
-    render();
-  }
+  var no=$('mNo').value.replace(/\D/g,''), pr=+$('mPrice').value.replace(/\D/g,''), q=+$('mQty').value.replace(/\D/g,'');
+  if(!no||!pr||!q){ alert('ラベル番号・本体価格・個数を入れてください'); return; }
+  addItem(no,{price:pr,label:'',code6:'',disc:''},'manual');
+  var it=ITEMS[ITEMS.length-1]; if(it.no===no&&it.price===pr) it.qty+=q-1; render();
   $('mManual').style.display='none';
+};
+
+
+// ---------- 食材の廃棄 ----------
+// 量：1/3・1/2・2/3・1（1P＝仕入の1単位）。金額＝単価×量（四捨五入）
+var FQ=[[1/3,'1/3'],[1/2,'1/2'],[2/3,'2/3'],[1,'1']], FSEL=null;
+function fqText(q){
+  var w=Math.floor(q+1e-6), r=q-w, t='';
+  [[1/3,'1/3'],[1/2,'1/2'],[2/3,'2/3']].forEach(function(f){ if(Math.abs(r-f[0])<0.01) t=f[1]; });
+  if(Math.abs(r)<0.01) return String(w);
+  if(t) return (w?w+'と':'')+t;
+  return String(Math.round(q*100)/100);
+}
+function famt(x){ return Math.round(x.price*x.qty); }
+// かな・カナ・全角半角をそろえて探す
+function fnorm(s){ s=String(s||''); try{ s=s.normalize('NFKC'); }catch(e){} return s.replace(/[ァ-ヶ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60);}).replace(/\s+/g,'').toLowerCase(); }
+// ひらがなで打っても漢字の商品が出るように（よく使う食材だけ）
+var FALIAS={'たまねぎ':['玉ねぎ','玉葱','オニオン'],'ねぎ':['葱'],'にんじん':['人参'],'だいこん':['大根'],'しいたけ':['椎茸'],'しょうが':['生姜'],'おおば':['大葉'],
+  'たけのこ':['筍'],'れんこん':['蓮根'],'なす':['茄子'],'きゅうり':['胡瓜'],'かぼちゃ':['南瓜'],'はくさい':['白菜'],'ほうれんそう':['ほうれん草'],'こまつな':['小松菜'],
+  'ごぼう':['牛蒡'],'たまご':['玉子','卵'],'とりにく':['鶏'],'ぶたにく':['豚'],'ぎゅうにく':['牛'],'のり':['海苔'],'ごま':['胡麻'],'さとう':['砂糖'],'みそ':['味噌'],'こめ':['米'],'えび':['海老']};
+function fbtn(x,i,src){ return '<button class="fbtn" data-src="'+src+'" data-i="'+i+'">'+esc(x[1])+'<small>1'+esc(x[3])+' '+yen(Math.round(x[2]))+'</small></button>'; }
+// 問屋の食材は、その店舗の問屋の分だけ出す（MHフーズなど問屋以外の取引先は全店に出す）
+function supHit(sup,L){ var n=fnorm(sup); return L.some(function(w){ w=fnorm(w); return n===w||n.indexOf(w)>=0||w.indexOf(n)>=0; }); }
+function supOk(sup){
+  var L=(FOOD.storeSup||{})[store()]; if(!L||!L.length) return true;
+  if(!supHit(sup,FOOD.tonya||[])) return true;   // 問屋ではない取引先
+  return supHit(sup,L);
+}
+function openFood(){
+  if(!store()){ alert('店舗を選んでください'); return; }
+  var fv=[]; FOOD.fav.forEach(function(x,i){ if(supOk(x[5])) fv.push(fbtn(x,i,'fav')); });
+  $('fFav').innerHTML=fv.length?fv.join(''):'<div style="color:#5f6368">この店舗の定番の食材がまだ登録されていません（「定番食材」シート）</div>';
+  $('fQ').value=''; $('fRes').innerHTML=''; $('fPick').style.display='none'; $('fDone').textContent=''; FSEL=null;
+  $('mFood').style.display='flex';
+}
+$('foodBtn').onclick=openFood;
+$('fClose').onclick=function(){ $('mFood').style.display='none'; };
+$('fQ').oninput=function(){
+  var q=fnorm(this.value); if(!q){ $('fRes').innerHTML=''; return; }
+  var words=q.split(/[,、]/).filter(Boolean), hit=[];
+  FOOD.list.forEach(function(x,i){ if(!supOk(x[5])) return; var n=fnorm(x[1]); if(words.every(function(w){ return n.indexOf(w)>=0 || (FALIAS[w]||[]).some(function(a){ return n.indexOf(fnorm(a))>=0; }); })) hit.push(i); });
+  hit.sort(function(a,b){ var x=FOOD.list[a], y=FOOD.list[b]; return ((x[3]==='ケース')-(y[3]==='ケース')) || (x[1].length-y[1].length); });   // P単位・短い名前を先に
+  $('fRes').innerHTML=hit.length?hit.slice(0,30).map(function(i){ return fbtn(FOOD.list[i],i,'list'); }).join('')+(hit.length>30?'<div style="color:#5f6368">ほか '+(hit.length-30)+'件。言葉を足してしぼってください</div>':'')
+    :'<div style="color:#5f6368">見つかりません。ひらがな・カタカナ・短い言葉で試してください</div>';
+};
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest&&ev.target.closest('.fbtn'); if(!b) return;
+  var x=(b.getAttribute('data-src')==='fav'?FOOD.fav:FOOD.list)[+b.getAttribute('data-i')]; if(!x) return;
+  Array.prototype.forEach.call(document.querySelectorAll('.fbtn.sel'),function(e){ e.className='fbtn'; }); b.className='fbtn sel';
+  FSEL=x; $('fName').textContent=x[1]; $('fUnit').textContent='1'+x[3]+'の単価 '+yen(Math.round(x[2]))+'（税抜）　捨てた量を押してください';
+  $('fQty').innerHTML=FQ.map(function(f){ return '<button data-q="'+f[0]+'">'+(f[1]==='1'?'1'+esc(x[3]):f[1])+'<small>'+yen(Math.round(x[2]*f[0]))+'</small></button>'; }).join('');
+  $('fPick').style.display='block'; $('fDone').textContent='';
+  setTimeout(function(){ $('fPick').scrollIntoView({behavior:'smooth',block:'nearest'}); },50);
+});
+$('fQty').onclick=function(ev){
+  var b=ev.target.closest('button'); if(!b||!FSEL) return;
+  var q=+b.getAttribute('data-q'), x=FSEL;
+  var hit=null; ITEMS.forEach(function(it){ if(it.how==='food'&&it.key===x[0]) hit=it; });
+  if(hit) hit.qty=Math.round((hit.qty+q)*1000)/1000;
+  else { hit={how:'food', key:x[0], code:x[4], no:x[4], name:x[1], price:x[2], unit:x[3], qty:q}; ITEMS.push(hit); }
+  render(); beep();
+  $('fDone').textContent='✓ '+x[1]+'　'+fqText(q)+x[3]+'を追加しました（合計 '+fqText(hit.qty)+x[3]+'　'+yen(famt(hit))+'）';
 };
 
 // ---------- 一覧 ----------
 function render(){
-  var h='', tot=0, n=0;
+  var h='', tot=0, n=0, ft=0;
   for(var i=ITEMS.length-1;i>=0;i--){ var x=ITEMS[i];   // 新しく読んだ商品を上に
+    if(x.how==='food'){
+      var fa=famt(x); ft+=fa;
+      h+='<div class="it food'+(fa>=BIG?' warn':'')+'"><div class="l"><div class="nm">'+esc(x.name)+'</div>'+
+         '<div class="sm">食材　1'+esc(x.unit)+' '+yen(Math.round(x.price))+'</div></div>'+
+         '<div class="q"><button onclick="chg('+i+',-1)">−</button><span style="min-width:64px">'+fqText(x.qty)+esc(x.unit)+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
+         '<div class="amt">'+yen(fa)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
+      continue;
+    }
     var a=x.price*x.qty; tot+=a; n+=x.qty;
     h+='<div class="it'+(a>=BIG?' warn':'')+'"><div class="l"><div class="nm">'+esc(x.name)+'</div>'+
-       '<div class="sm">'+esc(x.no)+'　'+(x.kind?'原価 ':'')+yen(x.price)+(x.kind&&x.unit?'/'+esc(x.unit):'')+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
+       '<div class="sm">'+esc(x.no)+'　'+yen(x.price)+(x.how==='manual'?'　手入力':'')+(x.disc?' <span class="disc">値引き品</span>':'')+'</div></div>'+
        '<div class="q"><button onclick="chg('+i+',-1)">−</button><span>'+x.qty+'</span><button onclick="chg('+i+',1)">＋</button></div>'+
        '<div class="amt">'+yen(a)+'</div><button class="del" onclick="delItem('+i+')">削除</button></div>';
   }
-  $('list').innerHTML=h; $('total').textContent=yen(tot); $('cnt').textContent=n; $('send').disabled=!ITEMS.length;
+  $('list').innerHTML=h; $('total').textContent=yen(tot); $('cnt').textContent=n; $('ftot').textContent=ft?'　＋食材 '+yen(ft):''; $('send').disabled=!ITEMS.length;
 }
-function chg(i,d){ ITEMS[i].qty+=d; if(ITEMS[i].qty<=0) ITEMS.splice(i,1); render(); }
+function chg(i,d){ ITEMS[i].qty=Math.round((ITEMS[i].qty+d)*1000)/1000; if(ITEMS[i].qty<=0.001) ITEMS.splice(i,1); render(); }
 function delItem(i){
   var x=ITEMS[i]; ITEMS.splice(i,1); render();
   toast('削除しました：'+esc(x.name), '元に戻す', function(){ ITEMS.splice(Math.min(i,ITEMS.length),0,x); render(); toast('元に戻しました'); });
@@ -455,11 +470,12 @@ function delItem(i){
 // ---------- 送信 ----------
 $('send').onclick=function(){
   if(!store()){ alert('店舗を選んでください'); return; }
-  var tot=0, big=[];
-  ITEMS.forEach(function(x){ var a=x.price*x.qty; tot+=a; if(a>=BIG) big.push(x); });
+  var tot=0, big=[], ft=0, fn=0, pn=0, pq=0;
+  ITEMS.forEach(function(x){ var a=x.how==='food'?famt(x):x.price*x.qty; if(x.how==='food'){ ft+=a; fn++; } else { tot+=a; pn++; pq+=x.qty; } if(a>=BIG) big.push(x); });
   $('cTitle').textContent=label($('date').value)+'分　'+store();
-  $('cBody').innerHTML='<div style="font-size:18px">'+ITEMS.length+'品　'+ITEMS.reduce(function(a,x){return a+x.qty;},0)+'個　合計 <b style="font-size:24px">'+yen(tot)+'</b></div>'+
-    (big.length?'<div style="color:#d93025;margin-top:10px;font-size:16px">⚠ 1万円以上の行があります。個数を確認してください<br>'+big.map(function(x){return esc(x.name)+'　'+x.qty+'個　'+yen(x.price*x.qty);}).join('<br>')+'</div>':'')+
+  $('cBody').innerHTML=(pn?'<div style="font-size:18px">商品 '+pn+'品　'+pq+'個　合計 <b style="font-size:24px">'+yen(tot)+'</b></div>':'')+
+    (fn?'<div style="font-size:18px;margin-top:6px;color:#188038">食材 '+fn+'品　合計 <b style="font-size:22px">'+yen(ft)+'</b>（仕入単価）</div>':'')+
+    (big.length?'<div style="color:#d93025;margin-top:10px;font-size:16px">⚠ 1万円以上の行があります。個数を確認してください<br>'+big.map(function(x){return esc(x.name)+'　'+(x.how==='food'?fqText(x.qty)+esc(x.unit)+'　'+yen(famt(x)):x.qty+'個　'+yen(x.price*x.qty));}).join('<br>')+'</div>':'')+
     '<div style="margin-top:10px;font-size:15px;color:#5f6368">廃棄日が正しいかも確認してください（前日分の入力なら前日の日付）</div>';
   $('cOk').textContent=big.length?'確認したので送信':'送信する';
   $('mConfirm').style.display='flex';
@@ -467,22 +483,24 @@ $('send').onclick=function(){
 $('cCancel').onclick=function(){ $('mConfirm').style.display='none'; };
 $('cOk').onclick=function(){
   $('cOk').disabled=true; $('cOk').textContent='送信中…';
-  var items=ITEMS.map(function(x){ return {no:x.no,name:x.name,price:x.price,qty:x.qty,code:x.code,code6:x.code6,disc:x.disc,how:x.how,newMap:x.newMap,kind:x.kind||''}; });
+  var items=ITEMS.map(function(x){ return x.how==='food'?{how:'food',key:x.key,code:x.code,name:x.name,price:x.price,qty:x.qty,unit:x.unit}
+    :{no:x.no,name:x.name,price:x.price,qty:x.qty,code:x.code,code6:x.code6,disc:x.disc,how:x.how,newMap:x.newMap}; });
   apiPost({action:'submit', store:store(), date:$('date').value, items:items}).then(function(j){
     $('mConfirm').style.display='none'; $('cOk').disabled=false;
-    ITEMS=[]; render(); showResult(j.day.total, j.sent); refreshDay();
+    ITEMS=[]; render(); showResult(j.day.total, j.sent, j.day.food, j.food); refreshDay();
   }).catch(function(e){
     $('cOk').disabled=false; $('cOk').textContent='もう一度送信';
     alert('送信できたか確認できませんでした（'+e.message+'）。\n二重に送らないように、先に画面下の「送信した内容を見る」で入っているか確認してください。入っていなければ、もう一度「送信」を押してください。');
   });
 };
-function showResult(total, sent){
+function showResult(total, sent, food, foodSent){
   var r=$('result');
-  r.innerHTML='<div style="font-size:16px">送信しました（今回 '+yen(sent)+'）</div>'+
+  r.innerHTML='<div style="font-size:16px">送信しました（今回 '+yen(sent)+(foodSent?'　食材 '+yen(foodSent):'')+'）</div>'+
     '<div style="margin-top:6px;font-size:17px">'+label($('date').value)+'分 '+esc(store())+' の廃棄合計</div>'+
     '<div class="yen">'+yen(total)+'</div>'+
     '<div style="font-size:15px">EaMusには <b>'+label($('date').value)+'分</b> としてこの金額を入力してください</div>'+
-    '<button class="copy" id="copyBtn">金額をコピー（'+total+'）</button>';
+    '<button class="copy" id="copyBtn">金額をコピー（'+total+'）</button>'+
+    (food?'<div style="margin-top:10px;font-size:15px;color:#188038">食材の廃棄（仕入単価）：<b>'+yen(food)+'</b>　※上の廃棄合計には入っていません</div>':'');
   r.style.display='block'; r.scrollIntoView({behavior:'smooth'});
   $('copyBtn').onclick=function(){ copyText(String(total), this); };
 }
@@ -504,14 +522,14 @@ var SENT=[];
 function showSent(j){
   SENT=j.items||[];
   if(!SENT.length){ $('sent').innerHTML='<p>'+label($('date').value)+'分の送信はまだありません。</p>'; return; }
-  $('sent').innerHTML='<p style="font-size:16px">'+label($('date').value)+'分 合計 <b>'+yen(j.day.total)+'</b>'+
+  $('sent').innerHTML='<p style="font-size:16px">'+label($('date').value)+'分 合計 <b>'+yen(j.day.total)+'</b>'+(j.day.food?'（食材 '+yen(j.day.food)+' は別）':'')+
     '　<button class="copy" style="margin:0;padding:8px 12px;font-size:15px" onclick="copyText(\''+j.day.total+'\',this)">金額をコピー</button></p>'+
     '<div style="font-size:15px;color:#5f6368;margin:4px 0">取り消したい行に✓を付けてください</div>'+
     '<table class="sent"><tr><td colspan="4"><label style="font-size:16px"><input type="checkbox" id="selAll" style="width:24px;height:24px;vertical-align:middle"> 全部選ぶ</label></td></tr>'+
     SENT.map(function(x,i){
       return '<tr><td style="width:40px"><input type="checkbox" class="selSent" data-i="'+i+'" style="width:26px;height:26px"></td>'+
-        '<td>'+esc(x.name)+'<br><span style="color:#5f6368;font-size:13px">'+esc(x.no)+'　'+esc(x.sent)+(x.disc?'　値引き品':'')+'</span></td>'+
-        '<td>'+yen(x.price)+'×'+x.qty+'</td><td style="text-align:right"><b>'+yen(x.amount)+'</b></td></tr>';
+        '<td>'+(x.food?'<span style="color:#188038;font-weight:bold">食材</span> ':'')+esc(x.name)+'<br><span style="color:#5f6368;font-size:13px">'+esc(x.no)+'　'+esc(x.sent)+(x.disc&&!x.food?'　値引き品':'')+'</span></td>'+
+        '<td>'+yen(Math.round(x.price))+'×'+(x.food?fqText(+x.qty)+esc(x.disc||'P'):x.qty)+'</td><td style="text-align:right"><b>'+yen(x.amount)+'</b></td></tr>';
     }).join('')+'</table>'+
     '<button id="cancelSel" style="display:none;width:100%;font-size:20px;padding:14px;margin-top:10px;border:0;border-radius:12px;background:#d93025;color:#fff"></button>';
   var boxes=document.querySelectorAll('.selSent');
@@ -528,7 +546,7 @@ function showSent(j){
     var tot=sel.reduce(function(a,x){return a+x.amount;},0);
     $('xBody').innerHTML='<div style="font-size:17px;margin-bottom:8px">'+label($('date').value)+'分　'+esc(store())+'</div>'+
       '<div style="max-height:40vh;overflow:auto;border:1px solid #eee;border-radius:8px;padding:6px 10px">'+
-      sel.map(function(x){ return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #f1f1f1"><span>'+esc(x.name)+'　'+yen(x.price)+'×'+x.qty+'</span><b>'+yen(x.amount)+'</b></div>'; }).join('')+
+      sel.map(function(x){ return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #f1f1f1"><span>'+esc(x.name)+'　'+yen(Math.round(x.price))+'×'+(x.food?fqText(+x.qty)+esc(x.disc||'P'):x.qty)+'</span><b>'+yen(x.amount)+'</b></div>'; }).join('')+
       '</div><div style="font-size:20px;margin-top:10px">合計 <b>'+sel.length+'件　'+yen(tot)+'</b> を取り消します。</div>'+
       '<div style="color:#d93025;margin-top:6px">取り消すと元に戻せません。よろしいですか？</div>';
     $('xOk').disabled=false; $('xOk').textContent='OK（取り消す）';
